@@ -38,7 +38,7 @@
 
     <properties>
         <maven.javadoc.skip>false</maven.javadoc.skip>
-        <jeap-messaging.version>19.50.1</jeap-messaging.version>
+        <jeap-messaging.version>19.51.0</jeap-messaging.version>
         <jeap-spring-boot-starters.version>25.48.0</jeap-spring-boot-starters.version>
     </properties>
 
