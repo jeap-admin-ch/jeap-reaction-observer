@@ -27,7 +27,7 @@
 
     <artifactId>jeap-reaction-observer</artifactId>
     <name>${project.groupId}:${project.artifactId}</name>
-    <version>11.56.0-SNAPSHOT</version>
+    <version>11.57.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <parent>
@@ -38,7 +38,7 @@
 
     <properties>
         <maven.javadoc.skip>false</maven.javadoc.skip>
-        <jeap-messaging.version>19.53.0</jeap-messaging.version>
+        <jeap-messaging.version>19.54.0</jeap-messaging.version>
         <jeap-spring-boot-starters.version>25.49.0</jeap-spring-boot-starters.version>
     </properties>
 
