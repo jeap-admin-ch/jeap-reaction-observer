@@ -33,9 +33,18 @@
         </dependency>
         <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
+            <artifactId>jeap-reaction-observer-http-reporter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-reaction-observer-configuration</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-security-oauth2-client</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-reaction-observer-test</artifactId>
@@ -78,4 +87,49 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- One starter for every service: it must not bring jEAP Messaging, Kafka, Avro or a schema registry to a
+                 service without them; a service with jEAP Messaging brings it itself. Nor the security auto-configuration
+                 of Spring Boot, which would secure a web service without a security configuration of its own. Test
+                 dependencies are not checked. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>ban-messaging-dependencies</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>ch.admin.bit.jeap:jeap-messaging*:*:*:compile</exclude>
+                                        <exclude>ch.admin.bit.jeap:jeap-messaging*:*:*:runtime</exclude>
+                                        <exclude>org.apache.kafka:*:*:*:compile</exclude>
+                                        <exclude>org.apache.kafka:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework.kafka:*:*:*:compile</exclude>
+                                        <exclude>org.springframework.kafka:*:*:*:runtime</exclude>
+                                        <exclude>org.apache.avro:*:*:*:compile</exclude>
+                                        <exclude>org.apache.avro:*:*:*:runtime</exclude>
+                                        <exclude>io.confluent:*:*:*:compile</exclude>
+                                        <exclude>io.confluent:*:*:*:runtime</exclude>
+                                        <exclude>software.amazon.glue:*:*:*:compile</exclude>
+                                        <exclude>software.amazon.glue:*:*:*:runtime</exclude>
+                                        <exclude>org.springframework.boot:spring-boot-security:*:*:compile</exclude>
+                                        <exclude>org.springframework.boot:spring-boot-security:*:*:runtime</exclude>
+                                    </excludes>
+                                    <searchTransitive>true</searchTransitive>
+                                </bannedDependencies>
+                            </rules>
+                            <fail>true</fail>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

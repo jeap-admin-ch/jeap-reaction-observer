@@ -8,16 +8,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [12.0.0] - 2026-12-18
 ### Added
 - Property `jeap.reaction.observer.reporting.transport` (`kafka` or `http`) chooses the way an instance reports its
-  reactions. Not set, it follows the service: `kafka` with jEAP Messaging, else `http`. The transport `http` is not
-  available yet: setting it fails the start, and a service without jEAP Messaging observes but does not report.
+  reactions. Not set, it follows the service: `kafka` with jEAP Messaging, else `http`.
 - Module `jeap-reaction-observer-core-autoconfigure`: the Spring configuration of the core, without jEAP Messaging,
   Kafka or Avro. The starter brings it.
+- Transport `http`: module `jeap-reaction-observer-http-reporter`, part of the starter, sends the reactions as
+  reaction reports to the ingestion API of the Reaction Observer Service (version 15.0.0 or later), authenticated by
+  OAuth2 client credentials of a client registration the service brings (e.g. with
+  `jeap-spring-boot-security-client-starter`), configured with `jeap.reaction.observer.reporting.http.*`. Missing settings fail the
+  start. An interval larger than `jeap.reaction.observer.reporting.http.max-body-size` is sent as several reports.
+  Metrics `jeap.reaction.observer.reports` and `jeap.reaction.observer.reports.discarded`.
 
 ### Changed
 - Internal refactoring without change of behaviour: the core hands identifications and counts over to a reporter of
   the transport; the Kafka event publication is the reporter of the transport `kafka`. Events, reaction ids and the
   reaction model version are unchanged.
 - `ReactionsObservedEventScheduler` is replaced by `ReactionReportingScheduler` in the core.
+- The starter can be used by every service, also one without jEAP Messaging: it no longer brings jEAP Messaging,
+  Kafka, Avro or a schema registry, and activates only what fits the service. The observation of messages and the
+  transport `kafka` are active with jEAP Messaging, which services that use it bring themselves; without it the
+  starter reports by `http`. Services that use the starter today need no change.
 
 ## [11.59.0] - 2026-12-19
 

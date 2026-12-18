@@ -1,14 +1,20 @@
 package ch.admin.bit.jeap.reaction.observer.messaging.spring;
 
-import ch.admin.bit.jeap.messaging.kafka.KafkaConfiguration;
 import ch.admin.bit.jeap.reaction.observer.configuration.ConditionalOnReactionObserverEnabled;
 import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionRecorder;
 import ch.admin.bit.jeap.reaction.observer.messaging.ObserverKafkaMessageCallback;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
 
-@AutoConfiguration(before = KafkaConfiguration.class)
+/**
+ * The observation of the messages a service consumes and sends with jEAP Messaging. Only with jEAP Messaging, which
+ * the starter does not bring: its classes are named instead of referred to, so that nothing of it is loaded in a
+ * service without it.
+ */
+@AutoConfiguration(beforeName = "ch.admin.bit.jeap.messaging.kafka.KafkaConfiguration")
+@ConditionalOnClass(name = "ch.admin.bit.jeap.messaging.kafka.interceptor.JeapKafkaMessageCallback")
 @ConditionalOnReactionObserverEnabled
 public class MessagingObserverAutoConfiguration {
 

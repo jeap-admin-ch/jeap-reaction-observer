@@ -67,11 +67,11 @@ class ReactionObserverAutoConfigurationTest {
     }
 
     @Test
-    void httpConfigured_failsTheStartAsLongAsThereIsNoReporterForIt() {
+    void httpConfiguredWithoutReporterModule_failsTheStart() {
         contextRunner.withPropertyValues("jeap.reaction.observer.reporting.transport=http")
                 .run(context -> assertThat(context).hasFailed().getFailure()
                         .hasStackTraceContaining("jeap.reaction.observer.reporting.transport")
-                        .hasStackTraceContaining("not available yet"));
+                        .hasStackTraceContaining("jeap-reaction-observer-http-reporter"));
     }
 
     @Test

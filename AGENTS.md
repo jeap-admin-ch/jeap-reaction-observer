@@ -38,16 +38,26 @@ jeap-reaction-observer-messaging/    # ObserverKafkaMessageCallback: JeapKafkaMe
 jeap-reaction-observer-http/         # Reaction model version 2: client interceptor observing outgoing RestClient requests as actions,
                                      # Spring MVC interceptor observing incoming requests as triggers
 jeap-reaction-observer-events/       # Reporter of the transport kafka: event builders, KafkaEventProducer, topic properties
-jeap-reaction-observer-starter/      # Brings all modules but test/header-starter; main consumer-facing artifact, no code of its own
+jeap-reaction-observer-http-reporter/ # Reporter of the transport http: HttpReactionReporter, reaction reports to the ROS ingestion API
+jeap-reaction-observer-starter/      # Brings all modules but test/header-starter; the one consumer-facing artifact, no code of its own
+jeap-reaction-observer-starter-without-messaging-it/ # Tests of the starter in a service without jEAP Messaging
 jeap-reaction-observer-test/         # Test fixtures (ReactionKafkaTestBase, test event builders, consumers)
 jeap-reaction-observer-header-starter/ # Standalone JEAP-REACTION-OBSERVATION response-header starter
 Jenkinsfile, publiccode.yml, CHANGELOG.md, LICENSE
 ```
 
-Dependency direction: `core` ← `configuration` ← `core-autoconfigure` / `messaging` / `events` / `http` ←
-`starter`. The `core-autoconfigure` and `http` modules and with them the `configuration` module must not depend
-on jEAP Messaging, Kafka or Avro (enforced by a Maven Enforcer rule in `core-autoconfigure` and `http`): a
-service without jEAP Messaging runs the core and the HTTP observation. The `http` module depends on the `header-starter` module: a trigger is named by its
+Dependency direction: `core` ← `configuration` ← `core-autoconfigure` / `messaging` / `events` / `http` /
+`http-reporter` ← `starter`. The `core-autoconfigure`, `http` and `http-reporter` modules and with them the
+`configuration` module must not depend on jEAP Messaging, Kafka or Avro (enforced by a Maven Enforcer rule in
+`core-autoconfigure`, `http` and `http-reporter`): a service without jEAP Messaging runs the core, the HTTP
+observation and the reporter of the transport `http`. The starter is the one artifact of every service, with or
+without jEAP Messaging: `events` and `messaging` declare `jeap-messaging-infrastructure-kafka` optional, and their
+auto-configurations are guarded with `@ConditionalOnClass(name = ...)` and refer to classes of jEAP Messaging by name
+only (`beforeName`), so that nothing of it is loaded without it. An enforcer rule in the starter bans jEAP Messaging,
+Kafka, Avro, the schema registries and `spring-boot-security` from its compile and runtime dependencies; the
+module `starter-without-messaging-it` starts a service with the starter and without them. The OAuth2 client of
+Spring Boot is optional in `http-reporter` for the same reason: it brings the security auto-configuration of
+Spring Boot, which would secure a web service without a security configuration of its own. The `http` module depends on the `header-starter` module: a trigger is named by its
 `OperationNameResolver`, so that trigger and response header never differ - do not build operation names
 anywhere else. The `messaging` module bridges
 jEAP Messaging's `JeapKafkaMessageCallback` to the `core` recorder; the `events` module turns
@@ -76,7 +86,7 @@ Kafka or Avro (enforced by a Maven Enforcer rule), as it is meant to be added to
   `jeap.reaction.observer.events.*`. The master switch is `jeap.reaction.observer.enabled` (default `true`).
 - Auto-configuration is registered via `@AutoConfiguration` and
   `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` in each of the
-  `core-autoconfigure`, `messaging`, `events` and `http` modules; all are gated on `jeap.reaction.observer.enabled`,
+  `core-autoconfigure`, `messaging`, `events`, `http` and `http-reporter` modules; all are gated on `jeap.reaction.observer.enabled`,
   except `UnobservedRestClientBuilderAutoConfiguration`: a service that uses the factory for clients without
   observation has to start with every configuration of the observer.
 - The core hands identifications and closed intervals over to one `ReactionReporter` (internal interface, not an
@@ -86,10 +96,20 @@ Kafka or Avro (enforced by a Maven Enforcer rule), as it is meant to be added to
   `http`. The transport is read as text, not bound to the enum. A reporter's auto-configuration carries
   `@ConditionalOnReportingTransport`; the core (`ReactionObserverAutoConfiguration`) fails the start for a
   chosen transport without reporter and runs without reporter (`ReactionReporter.NONE`) only if the transport
-  followed the service to `http`, which has no reporter yet (JEAP-7835). The `ReactionReportingScheduler` closes the
+  followed the service to `http` and `http-reporter` is not on the classpath. The `ReactionReportingScheduler` closes the
   intervals for every transport (`jeap.reaction.observer.events.observed-event-rate-seconds`, a setting of
   `ReactionObserverProperties` despite its name). Transport-neutral code goes into `core`/`core-autoconfigure`,
-  never into `events`.
+  never into `events` or `http-reporter`.
+- The reporter of the transport `http` (`HttpReactionReporter`) is a state machine on a single thread of its own
+  (`ReporterExecutor`), never the observing thread; clock, executor and randomness are injected, so that its tests
+  are deterministic (`ManualExecutor`). It keeps one open interval at most and creates the reports of an interval
+  once, sent unchanged with the same report id (UUID version 7) on every repetition; an interval larger than
+  `max-body-size` is split into several reports. Only `204` is success; which responses are repeated, the send lock
+  of `Retry-After` and the shutdown are in [docs/http-reporting.md](docs/http-reporting.md) - keep them in step with
+  the ingestion API of the Reaction Observer Service (`docs/reaction-reports.md` there). Its requests go through a
+  JDK `HttpClient` and its token requests through a `RestClient` of its own, never through a builder of Spring Boot:
+  the observation of outgoing requests must not see them. Its settings are checked at startup
+  (`HttpReportingSettings`), including everything the Reaction Observer Service checks in the envelope of a report.
 - With the transport `kafka` the library publishes its events with jEAP Messaging and therefore requires a working
   jEAP Messaging configuration (`jeap.messaging.kafka.*`, including `systemName`/`serviceName`). The reaction events
   are exempt from message-contract validation, so consuming services do not declare contracts for them.

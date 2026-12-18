@@ -69,7 +69,8 @@ public class ReactionObserverAutoConfiguration {
         ReactionReporter reporter = reporter(reporters, environment, applicationContext.getClassLoader());
         if (reporter == ReactionReporter.NONE) {
             log.info("The Reaction Observer reports no reactions: the service does not use jEAP Messaging, and the " +
-                    "transport http is not available yet. Reactions are observed and counted, but not reported.");
+                    "reporter of the transport http (jeap-reaction-observer-http-reporter) is not on the classpath. " +
+                    "Reactions are observed and counted, but not reported.");
         }
         return new ReactionReportingScheduler(reactionObserverService, reporter,
                 ReactionObserverProperties.of(environment).validReportingInterval(), Clock.systemUTC());
@@ -77,8 +78,8 @@ public class ReactionObserverAutoConfiguration {
 
     /**
      * @return the reporter of the transport the instance reports by. {@link ReactionReporter#NONE} if the transport
-     * follows the service and there is no reporter for it (a service without jEAP Messaging, as long as the
-     * library has no reporter for the transport http)
+     * follows the service and there is no reporter for it (a service without jEAP Messaging and without the
+     * module jeap-reaction-observer-http-reporter)
      * @throws IllegalStateException if a transport is chosen there is no reporter for; this fails the start
      */
     static ReactionReporter reporter(ObjectProvider<ReactionReporter> reporters, Environment environment,
@@ -96,7 +97,8 @@ public class ReactionObserverAutoConfiguration {
         }
         if (properties.configuredReportingTransport().isPresent()) {
             throw new InvalidConfigurationPropertyValueException(REPORTING_TRANSPORT_PROPERTY, transport.value(),
-                    "The transport http is not available yet in this version of the library");
+                    "The transport http requires the module jeap-reaction-observer-http-reporter, which is part of " +
+                    "jeap-reaction-observer-starter");
         }
         return ReactionReporter.NONE;
     }

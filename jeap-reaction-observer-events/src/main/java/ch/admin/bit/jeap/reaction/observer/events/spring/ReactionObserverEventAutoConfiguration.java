@@ -9,6 +9,7 @@ import ch.admin.bit.jeap.reaction.observer.configuration.ReactionObserverPropert
 import ch.admin.bit.jeap.reaction.observer.configuration.ReportingTransport;
 import ch.admin.bit.jeap.reaction.observer.events.producer.KafkaEventProducer;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
@@ -17,8 +18,13 @@ import org.springframework.kafka.core.KafkaTemplate;
 /**
  * The reporter of the transport kafka. The core hands the identifications and the intervals over to it, see the
  * ReactionObserverAutoConfiguration of the module jeap-reaction-observer-core-autoconfigure.
+ * <p>
+ * Only with jEAP Messaging, which the starter does not bring: the condition names its classes instead of referring to
+ * them, so that nothing of it is loaded in a service without it.
  */
 @AutoConfiguration
+@ConditionalOnClass(name = {"ch.admin.bit.jeap.messaging.kafka.KafkaConfiguration",
+        "org.springframework.kafka.core.KafkaTemplate"})
 @EnableConfigurationProperties(ReactionObserverKafkaConfigProperties.class)
 @ConditionalOnReactionObserverEnabled
 @ConditionalOnReportingTransport(ReportingTransport.KAFKA)

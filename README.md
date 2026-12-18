@@ -20,10 +20,11 @@ Start with [Getting started](docs/getting-started.md), then follow the links bel
 
 | Topic                                                       | File                                                       |
 |-------------------------------------------------------------|------------------------------------------------------------|
-| Getting started (add the starter, configure topics)         | [docs/getting-started.md](docs/getting-started.md)         |
+| Getting started (add the starter, with and without jEAP Messaging) | [docs/getting-started.md](docs/getting-started.md)         |
 | How it works (triggers, actions, reactions, observed events, reidentification, limits, metrics) | [docs/how-it-works.md](docs/how-it-works.md) |
 | Configuration reference (`jeap.reaction.observer.*`)        | [docs/configuration.md](docs/configuration.md)             |
 | Reporting transport (Kafka or HTTP, how it is chosen, component per transport) | [docs/reporting-transport.md](docs/reporting-transport.md) |
+| Reporting by HTTP (configuration, reaction reports, repetitions, delivery, metrics) | [docs/http-reporting.md](docs/http-reporting.md) |
 | System behaviour documentation (the bigger picture)         | [docs/system-behaviour-documentation.md](docs/system-behaviour-documentation.md) |
 | HTTP requests as actions (reaction model version 2, fine and coarse actions, failed calls, metrics) | [docs/http-requests.md](docs/http-requests.md) |
 | HTTP requests as triggers (reaction model version 2, which requests are observed, when a request counts) | [docs/http-triggers.md](docs/http-triggers.md) |
@@ -41,8 +42,9 @@ modules is `ch.admin.bit.jeap`; the version is managed by the jEAP Spring Boot p
 | `jeap-reaction-observer-core-autoconfigure` | Spring Boot auto-configuration of the core: recorder, counting, metrics and the interval at which the counts are handed over to the reporter of the transport; no dependency on jEAP Messaging - see [docs/reporting-transport.md](docs/reporting-transport.md) |
 | `jeap-reaction-observer-messaging` | jEAP Messaging callback (`ObserverKafkaMessageCallback`) that feeds the recorder from Kafka send/consume hooks |
 | `jeap-reaction-observer-http`     | Observes outgoing HTTP requests of `RestClient`s as actions and incoming HTTP requests as triggers; no dependency on jEAP Messaging, used through the starter - see [docs/http-requests.md](docs/http-requests.md) and [docs/http-triggers.md](docs/http-triggers.md) |
+| `jeap-reaction-observer-http-reporter` | The reporter of the transport `http`: sends the reactions as reaction reports to the ingestion API of the Reaction Observer Service; no dependency on jEAP Messaging, used through the starter - see [docs/http-reporting.md](docs/http-reporting.md) |
 | `jeap-reaction-observer-events`   | The reporter of the transport `kafka`: builds and publishes the `ReactionIdentifiedEvent` / `ReactionsObservedEvent` Kafka events |
-| `jeap-reaction-observer-starter`  | Brings the modules above; the main consumer-facing artifact                                      |
+| `jeap-reaction-observer-starter`  | Brings the modules above, but not jEAP Messaging, Kafka or Avro; the one artifact every service depends on, with or without jEAP Messaging - see [docs/getting-started.md](docs/getting-started.md) |
 | `jeap-reaction-observer-test`     | Test fixtures (`ReactionKafkaTestBase`, test event builders, consumers)                          |
 | `jeap-reaction-observer-header-starter` | Sets the `JEAP-REACTION-OBSERVATION` response header; no dependency on jEAP Messaging, Kafka or the other modules, delivered to every service by the jEAP Spring Boot parent - see [docs/response-header.md](docs/response-header.md) |
 
