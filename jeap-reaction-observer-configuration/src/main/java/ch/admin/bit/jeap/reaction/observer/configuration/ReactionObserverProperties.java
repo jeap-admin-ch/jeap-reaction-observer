@@ -40,7 +40,6 @@ public class ReactionObserverProperties {
      * that has it uses jEAP Messaging, and fails to start without its configuration anyway.
      */
     static final String JEAP_MESSAGING_CONFIGURATION_CLASS = "ch.admin.bit.jeap.messaging.kafka.KafkaConfiguration";
-    private static final String JEAP_MESSAGING_SERVICE_NAME_PROPERTY = "jeap.messaging.kafka.service-name";
     private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
 
     /**
@@ -77,8 +76,8 @@ public class ReactionObserverProperties {
          * The way the instance reports its reactions to the Reaction Observer Service: kafka or http. Not set
          * by default: the transport follows the service, kafka if it uses jEAP Messaging, else http. A value that
          * is set always applies, also if jEAP Messaging is on the classpath. An instance reports by exactly one
-         * transport. Another value fails the start of the service, and so does http until the library supports
-         * it.
+         * transport. Another value fails the start of the service, and so do kafka without jEAP Messaging and
+         * http without its settings jeap.reaction.observer.reporting.http.*.
          */
         private String transport;
     }
@@ -168,22 +167,14 @@ public class ReactionObserverProperties {
     }
 
     /**
-     * The name of the component the instance reports its reactions for. With the transport kafka it is the
-     * service name of jEAP Messaging, with which the events are published (by default the application name);
-     * with the transport http it is the application name.
+     * The name of the component the instance reports its reactions for with the transport http: the application
+     * name. With the transport kafka the events are published with the service name of jEAP Messaging.
      *
      * @return the name, or empty if it is not configured
      */
-    public static Optional<String> componentName(Environment environment, ReportingTransport transport) {
-        Binder binder = Binder.get(environment);
-        Optional<String> applicationName = Optional.ofNullable(binder.bind(APPLICATION_NAME_PROPERTY, String.class).orElse(null))
+    public static Optional<String> httpComponentName(Environment environment) {
+        return Optional.ofNullable(Binder.get(environment).bind(APPLICATION_NAME_PROPERTY, String.class).orElse(null))
                 .filter(name -> !name.isBlank());
-        if (transport == ReportingTransport.KAFKA) {
-            return Optional.ofNullable(binder.bind(JEAP_MESSAGING_SERVICE_NAME_PROPERTY, String.class).orElse(null))
-                    .filter(name -> !name.isBlank())
-                    .or(() -> applicationName);
-        }
-        return applicationName;
     }
 
     /**

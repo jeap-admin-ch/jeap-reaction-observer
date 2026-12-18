@@ -26,7 +26,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The starter can be used by every service, also one without jEAP Messaging: it no longer brings jEAP Messaging,
   Kafka, Avro or a schema registry, and activates only what fits the service. The observation of messages and the
   transport `kafka` are active with jEAP Messaging, which services that use it bring themselves; without it the
-  starter reports by `http`. Services that use the starter today need no change.
+  starter reports by `http`. Services that got jEAP Messaging only through the starter have to declare a dependency
+  on jEAP Messaging (`jeap-messaging-infrastructure-kafka`) themselves to keep reporting by `kafka`.
 
 ## [11.59.0] - 2026-12-19
 

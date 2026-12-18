@@ -192,25 +192,17 @@ class ReactionObserverPropertiesTest {
     }
 
     @Test
-    void componentName_kafka_isTheServiceNameOfJeapMessaging() {
+    void httpComponentName_isTheApplicationName() {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("spring.application.name", "application")
                 .withProperty("jeap.messaging.kafka.serviceName", "service");
 
-        assertThat(ReactionObserverProperties.componentName(environment, ReportingTransport.KAFKA)).contains("service");
-        assertThat(ReactionObserverProperties.componentName(environment, ReportingTransport.HTTP)).contains("application");
+        assertThat(ReactionObserverProperties.httpComponentName(environment)).contains("application");
     }
 
     @Test
-    void componentName_kafkaWithoutServiceName_isTheApplicationName() {
-        MockEnvironment environment = new MockEnvironment().withProperty("spring.application.name", "application");
-
-        assertThat(ReactionObserverProperties.componentName(environment, ReportingTransport.KAFKA)).contains("application");
-    }
-
-    @Test
-    void componentName_notConfigured_isEmpty() {
-        assertThat(ReactionObserverProperties.componentName(new MockEnvironment(), ReportingTransport.HTTP)).isEmpty();
+    void httpComponentName_notConfigured_isEmpty() {
+        assertThat(ReactionObserverProperties.httpComponentName(new MockEnvironment())).isEmpty();
     }
 
     @Test

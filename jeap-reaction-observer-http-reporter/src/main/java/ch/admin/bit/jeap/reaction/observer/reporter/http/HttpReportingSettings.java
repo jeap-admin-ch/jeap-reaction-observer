@@ -1,7 +1,6 @@
 package ch.admin.bit.jeap.reaction.observer.reporter.http;
 
 import ch.admin.bit.jeap.reaction.observer.configuration.ReactionObserverProperties;
-import ch.admin.bit.jeap.reaction.observer.configuration.ReportingTransport;
 import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.core.env.Environment;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -46,7 +45,7 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
      */
     static HttpReportingSettings of(HttpReportingProperties properties, Environment environment,
                                     ClientRegistrationRepository clientRegistrations) {
-        String component = ReactionObserverProperties.componentName(environment, ReportingTransport.HTTP)
+        String component = ReactionObserverProperties.httpComponentName(environment)
                 .orElseThrow(() -> new InvalidConfigurationPropertyValueException(APPLICATION_NAME_PROPERTY, null,
                         "The transport http reports for the component named by spring.application.name, which is not set"));
         checkName(APPLICATION_NAME_PROPERTY, component);
