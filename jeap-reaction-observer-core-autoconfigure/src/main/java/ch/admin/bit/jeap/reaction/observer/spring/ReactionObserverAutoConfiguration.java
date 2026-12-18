@@ -35,8 +35,6 @@ import java.time.Clock;
 @Slf4j
 public class ReactionObserverAutoConfiguration {
 
-    static final String REPORTING_TRANSPORT_PROPERTY = "jeap.reaction.observer.reporting.transport";
-
     /**
      * The identifications go to the reporter. A service that has a {@link ReactionIdentifiedListener} bean of its
      * own marked as primary gets that one instead; the interface is an internal one all the same and can change
@@ -93,10 +91,10 @@ public class ReactionObserverAutoConfiguration {
         if (transport == ReportingTransport.KAFKA) {
             throw new IllegalStateException("The Reaction Observer reports by the transport kafka, which requires " +
                     "jEAP Messaging (jeap-messaging-infrastructure-kafka) and the module jeap-reaction-observer-events. " +
-                    "Add them, or choose another transport in " + REPORTING_TRANSPORT_PROPERTY);
+                    "Add them, or choose another transport in " + ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY);
         }
         if (properties.configuredReportingTransport().isPresent()) {
-            throw new InvalidConfigurationPropertyValueException(REPORTING_TRANSPORT_PROPERTY, transport.value(),
+            throw new InvalidConfigurationPropertyValueException(ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY, transport.value(),
                     "The transport http requires the module jeap-reaction-observer-http-reporter, which is part of " +
                     "jeap-reaction-observer-starter");
         }

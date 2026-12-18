@@ -10,8 +10,11 @@ import ch.admin.bit.jeap.reaction.observer.reporter.http.ReporterTestDoubles.Rec
 import ch.admin.bit.jeap.reaction.observer.reporter.http.ReporterTestDoubles.StubAccessTokens;
 import ch.admin.bit.jeap.reaction.observer.reporter.http.ReporterTestDoubles.StubSender;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,6 +34,7 @@ import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@ExtendWith(OutputCaptureExtension.class)
 class HttpReactionReporterTest {
 
     private static final Instant T0 = Instant.parse("2026-12-18T10:00:00Z");
@@ -395,6 +399,50 @@ class HttpReactionReporterTest {
     }
 
     @Test
+    void shutdown_closesTheClientsAfterTheLastAttempt() {
+        reporter.intervalClosed(interval(count(A, 3)));
+
+        reporter.shutdown();
+
+        assertThat(sender.sent).hasSize(1);
+        assertThat(sender.closedAfter).isEqualTo(1);
+        assertThat(accessTokens.closed).isTrue();
+    }
+
+    @Test
+    void shutdown_withoutOpenInterval_closesTheClients() {
+        reporter.shutdown();
+
+        assertThat(sender.closedAfter).isZero();
+        assertThat(accessTokens.closed).isTrue();
+    }
+
+    @Test
+    void deliveryFailedThenConfirmed_theRecoveryIsLogged(CapturedOutput output) {
+        sender.respond(500);
+        closeInterval(count(A, 3));
+
+        executor.advance(HttpReactionReporter.INITIAL_BACKOFF);
+
+        assertThat(sender.sent).hasSize(2);
+        assertThat(output).contains("The reactions are reported to the Reaction Observer Service again");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {409, 413})
+    void reportDiscardedForItsContentThenConfirmed_noRecoveryIsLogged(int status, CapturedOutput output) {
+        sender.respond(status);
+        closeInterval(count(A, 3));
+        executor.advance(INTERVAL);
+
+        closeInterval(count(A, 1));
+
+        assertThat(sender.sent).hasSize(2);
+        assertThat(metrics.count(AttemptResult.SUCCESS)).isEqualTo(1);
+        assertThat(output).doesNotContain("reported to the Reaction Observer Service again");
+    }
+
+    @Test
     void shutdown_twice_shutsDownOnce() {
         reporter.intervalClosed(interval(count(A, 3)));
         reporter.shutdown();
@@ -443,6 +491,28 @@ class HttpReactionReporterTest {
 
         assertThat(entries(sender.last()).getFirst().get("definition").get("identifiedAt").asString())
                 .isEqualTo(identifiedAgain.toString());
+    }
+
+    /**
+     * An interval can be closed before the notification of an identification has reached the reporter. The time
+     * that comes after the definition was confirmed is not kept: such times would take the place of the times of
+     * reactions identified later.
+     */
+    @Test
+    void identifiedAfterItsDefinitionWasConfirmed_theTimeIsNotKept() {
+        ReactionCount[] counts = IntStream.range(0, HttpReactionReporter.MAX_REPORTED_DEFINITIONS)
+                .mapToObj(i -> count(new Reaction(Observation.ofEvent("JmeEvent" + i, "jme-topic"), null), 1))
+                .toArray(ReactionCount[]::new);
+        closeInterval(counts);
+        Arrays.stream(counts).forEach(count -> reporter.onReactionIdentified(count.reaction(), T0));
+        executor.advance(INTERVAL);
+        Instant identified = executor.instant();
+        reporter.onReactionIdentified(B, T0);
+
+        closeInterval(count(B, 1));
+
+        assertThat(entries(sender.last()).getFirst().get("definition").get("identifiedAt").asString())
+                .isEqualTo(identified.toString());
     }
 
     @Test

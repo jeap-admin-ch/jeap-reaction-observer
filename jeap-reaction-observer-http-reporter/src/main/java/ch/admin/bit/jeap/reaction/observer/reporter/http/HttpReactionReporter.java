@@ -39,7 +39,8 @@ import java.util.random.RandomGenerator;
  * <li>A report carries the definitions of the reactions it counts whose definitions have not been confirmed yet, and
  * they count as reported once it is answered with 204. That set is emptied every reidentification period, and is
  * empty after a start. A definition carries the time the reaction was identified, the moment the core notified
- * the reporter, as the event of the transport kafka does.</li>
+ * the reporter, as the event of the transport kafka does; it goes without it if its interval is closed before the
+ * notification has reached the reporter.</li>
  * </ul>
  * All state is changed on the single thread of the {@link ReporterExecutor}, never on a thread that observes
  * reactions.
@@ -129,7 +130,14 @@ final class HttpReactionReporter implements ReactionReporter {
         }
     }
 
+    /**
+     * The time can come after the definition was confirmed already: an interval closed before the notification. The
+     * definition was then sent without the time, which is not needed any more.
+     */
     private void identified(String reactionId, Instant at) {
+        if (reportedDefinitions.contains(reactionId)) {
+            return;
+        }
         if (identifiedAt.size() < MAX_REPORTED_DEFINITIONS || identifiedAt.containsKey(reactionId)) {
             identifiedAt.putIfAbsent(reactionId, at);
         }
@@ -259,7 +267,7 @@ final class HttpReactionReporter implements ReactionReporter {
             }
             default -> {
                 // 404 indicates a Reaction Observer Service without the ingestion API
-                warn("The Reaction Observer Service answered the {} with the unexpected status {}, the reports of " +
+                deliveryFailed("The Reaction Observer Service answered the {} with the unexpected status {}, the reports of " +
                      "the interval are discarded", report, status);
                 discardOpen(DiscardReason.UNEXPECTED_STATUS);
             }
@@ -298,7 +306,7 @@ final class HttpReactionReporter implements ReactionReporter {
             }
             return;
         }
-        warn("The Reaction Observer Service did not accept the access token of the {}, also not a new one (401): " +
+        deliveryFailed("The Reaction Observer Service did not accept the access token of the {}, also not a new one (401): " +
              "the reports of the interval are discarded", report);
         discardOpen(DiscardReason.UNAUTHORIZED);
     }
@@ -309,7 +317,7 @@ final class HttpReactionReporter implements ReactionReporter {
         Duration backoff = backoff(open.failedAttempts);
         Duration delay = backoff.plus(randomBetween(Duration.ZERO, backoff.dividedBy(2)));
         boolean repeated = fitsBeforeNextInterval(clock.instant().plus(delay));
-        warn("Sending the {} to the Reaction Observer Service failed ({}), {}", report, failure,
+        deliveryFailed("Sending the {} to the Reaction Observer Service failed ({}), {}", report, failure,
                 repeated ? "it is repeated in " + delay : "it is not repeated before the next interval");
         if (repeated) {
             scheduleAttempt(delay, true);
@@ -329,7 +337,7 @@ final class HttpReactionReporter implements ReactionReporter {
             wait = MAX_RETRY_AFTER;
         }
         sendLockedUntil = receivedAt.plus(wait).plus(randomBetween(Duration.ZERO, MAX_SEND_LOCK_JITTER));
-        warn("The Reaction Observer Service asks to wait with the {} (status {}), no report is sent before {}",
+        deliveryFailed("The Reaction Observer Service asks to wait with the {} (status {}), no report is sent before {}",
                 report, status, sendLockedUntil);
         scheduleAttempt(Duration.between(clock.instant(), sendLockedUntil), true);
     }
@@ -339,6 +347,14 @@ final class HttpReactionReporter implements ReactionReporter {
      * all while the sending is locked by a Retry-After.
      */
     private void shutDown(Instant deadline) {
+        try {
+            sendLastInterval(deadline);
+        } finally {
+            closeClients();
+        }
+    }
+
+    private void sendLastInterval(Instant deadline) {
         shutDown = true;
         cancelPendingAttempt();
         if (pendingReset != null) {
@@ -362,6 +378,14 @@ final class HttpReactionReporter implements ReactionReporter {
             }
         }
         discardOpen(DiscardReason.SHUTDOWN);
+    }
+
+    private void closeClients() {
+        try {
+            sender.close();
+        } finally {
+            accessTokens.close();
+        }
     }
 
     /**
@@ -450,11 +474,19 @@ final class HttpReactionReporter implements ReactionReporter {
     }
 
     /**
+     * A warning that the reports do not reach the Reaction Observer Service: the next confirmation is logged as the
+     * recovery. A report discarded for its content (409, 413, too large) is no such failure.
+     */
+    private void deliveryFailed(String message, Object... arguments) {
+        failing = true;
+        warn(message, arguments);
+    }
+
+    /**
      * At most one warning per {@link #WARNING_INTERVAL}, the others are logged as debug, so that a failing Reaction
      * Observer Service does not flood the log.
      */
     private void warn(String message, Object... arguments) {
-        failing = true;
         Instant now = clock.instant();
         if (lastWarning == null || !now.isBefore(lastWarning.plus(WARNING_INTERVAL))) {
             lastWarning = now;

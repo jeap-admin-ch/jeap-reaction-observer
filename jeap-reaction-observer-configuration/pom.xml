@@ -14,8 +14,10 @@
     <name>${project.groupId}:${project.artifactId}</name>
     <description>
         The configuration of the Reaction Observer as a whole, shared by the parts of the library: the
-        configuration properties jeap.reaction.observer.enabled and jeap.reaction.observer.model-version, how they
-        are read, and the condition on the switch. Deliberately independent of jEAP Messaging, Kafka and Avro.
+        configuration properties jeap.reaction.observer.* (the switch, the reaction model version, the
+        reidentification period, the reporting interval and transport), how they are read, the component name of
+        the transport http, and the conditions on the switch and on the transport. Deliberately independent of
+        jEAP Messaging, Kafka and Avro.
     </description>
     <packaging>jar</packaging>
 

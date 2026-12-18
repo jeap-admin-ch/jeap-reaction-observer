@@ -137,7 +137,7 @@ class ReactionReportingSchedulerTest {
     }
 
     @Test
-    void stop_countsCannotBeRead_stopsAndShutsTheReporterDown() {
+    void stop_countsCannotBeRead_stops() {
         ReactionObserverService failingService = mock(ReactionObserverService.class);
         when(failingService.getAndClearCounts()).thenThrow(new IllegalStateException("failed"));
         ReactionReportingScheduler failingScheduler =
@@ -148,33 +148,51 @@ class ReactionReportingSchedulerTest {
 
         assertThat(failingScheduler.isRunning()).isFalse();
         verify(reporter, never()).intervalClosed(any());
-        verify(reporter).shutdown();
     }
 
     @Test
-    void stop_reportsTheLastIntervalThenShutsTheReporterDown() {
+    void stopThenDestroy_reportsTheLastIntervalThenShutsTheReporterDown() {
         scheduler.start();
         service.reactionObserved(REACTION);
         clock.advance(Duration.ofSeconds(10));
 
         scheduler.stop();
 
+        verify(reporter, never()).shutdown();
+        assertThat(reportedIntervals(1).getFirst().end()).isEqualTo(START.plusSeconds(10));
+        assertThat(scheduler.isRunning()).isFalse();
+        scheduler.closeInterval();
+        verify(reporter, times(1)).intervalClosed(any());
+
+        scheduler.destroy();
+
         InOrder inOrder = inOrder(reporter);
         inOrder.verify(reporter).intervalClosed(any());
         inOrder.verify(reporter).shutdown();
-        assertThat(reportedIntervals(1).getFirst().end()).isEqualTo(START.plusSeconds(10));
-        assertThat(scheduler.isRunning()).isFalse();
-
-        scheduler.closeInterval();
-        verify(reporter, times(1)).intervalClosed(any());
     }
 
     @Test
-    void stop_reporterFailsToShutDown_doesNotThrow() {
+    void stopThenStart_reportsAgain() {
+        scheduler.start();
+        scheduler.stop();
+        scheduler.start();
+        service.reactionObserved(REACTION);
+        clock.advance(INTERVAL);
+
+        scheduler.closeInterval();
+
+        verify(reporter, times(2)).intervalClosed(any());
+        verify(reporter, never()).shutdown();
+        assertThat(reportedIntervals(2).get(1).countsByReactionId()).containsKey(REACTION.id());
+    }
+
+    @Test
+    void destroy_reporterFailsToShutDown_doesNotThrow() {
         doThrow(new IllegalStateException("failed")).when(reporter).shutdown();
         scheduler.start();
-
         scheduler.stop();
+
+        scheduler.destroy();
 
         assertThat(scheduler.isRunning()).isFalse();
     }

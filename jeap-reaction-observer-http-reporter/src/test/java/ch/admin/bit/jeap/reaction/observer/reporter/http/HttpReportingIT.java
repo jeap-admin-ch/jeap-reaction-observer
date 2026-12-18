@@ -64,7 +64,8 @@ class HttpReportingIT {
     void theReactionsAreReported_theRequestsOfTheReporterAreNoReactions() {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
-            context.getBean(ReactionObserverService.class).reactionObserved(REACTION);
+            ReactionObserverService reactionObserverService = context.getBean(ReactionObserverService.class);
+            reactionObserverService.reactionObserved(REACTION);
 
             awaitTrue(() -> !server.reportRequests.isEmpty());
             StubServer.Request request = server.reportRequests.getFirst();
@@ -78,8 +79,12 @@ class HttpReportingIT {
             assertThat(reactionIds(request)).containsExactly(REACTION.id());
             assertThat(server.tokenRequests).hasSize(1);
 
-            // Further intervals: neither the token request nor the report became a reaction
-            Thread.sleep(2500);
+            // Further intervals, each with a report: neither the token request nor a report became a reaction. A
+            // request of the reporter would be counted in the interval after it, and so be in a later report
+            awaitTrue(() -> {
+                reactionObserverService.reactionObserved(REACTION);
+                return server.reportRequests.size() >= 3;
+            });
             assertThat(server.reportRequests.stream().flatMap(r -> reactionIds(r).stream()).collect(Collectors.toSet()))
                     .containsOnly(REACTION.id());
 

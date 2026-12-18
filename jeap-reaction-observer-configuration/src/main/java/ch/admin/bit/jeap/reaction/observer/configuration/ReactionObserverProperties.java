@@ -33,14 +33,15 @@ public class ReactionObserverProperties {
     static final String ENABLED_PROPERTY = PREFIX + ".enabled";
     static final String MODEL_VERSION_PROPERTY = PREFIX + ".model-version";
     static final String REIDENTIFICATION_PERIOD_PROPERTY = PREFIX + ".reidentification-period";
-    static final String REPORTING_TRANSPORT_PROPERTY = PREFIX + ".reporting.transport";
+    public static final String REPORTING_TRANSPORT_PROPERTY = PREFIX + ".reporting.transport";
     static final String OBSERVED_EVENT_RATE_SECONDS_PROPERTY = PREFIX + ".events.observed-event-rate-seconds";
     /**
      * jEAP Messaging configures itself whenever it is on the classpath, with this auto-configuration: a service
      * that has it uses jEAP Messaging, and fails to start without its configuration anyway.
      */
     static final String JEAP_MESSAGING_CONFIGURATION_CLASS = "ch.admin.bit.jeap.messaging.kafka.KafkaConfiguration";
-    private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
+    /** Names the component with the transport http, see {@link #httpComponentName(Environment)}. */
+    public static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
 
     /**
      * The version of the reaction model the service observes by: 1 or 2. Version 1 observes the events and

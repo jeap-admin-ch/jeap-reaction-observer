@@ -52,6 +52,10 @@ public class ReactionObserverHttpReportingAutoConfiguration {
                 settings.attemptTimeout(), settings.shutdownTimeout(), observerProperties.validReidentificationPeriod());
         log.info("The Reaction Observer reports the reactions of the component {} of the system {} to {}",
                 settings.component(), settings.system(), settings.reportsUri());
+        if (settings.sendsInClearText()) {
+            log.warn("The Reaction Observer sends the reaction reports and their access token unencrypted to {}: " +
+                     "use an https URL in jeap.reaction.observer.reporting.http.url", settings.reportsUri());
+        }
         return new HttpReactionReporter(reportBuilder, sender, accessTokens,
                 metrics.getIfAvailable(() -> HttpReporterMetrics.NONE), ReporterExecutor.singleThread(),
                 Clock.systemUTC(), RandomGenerator.getDefault(), timing, settings.reportsUri().toString());

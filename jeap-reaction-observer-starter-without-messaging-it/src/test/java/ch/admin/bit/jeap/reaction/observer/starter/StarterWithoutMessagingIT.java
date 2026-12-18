@@ -84,8 +84,7 @@ class StarterWithoutMessagingIT {
 
     @Test
     void anIncomingRequestAndTheRequestItSends_areReportedAsAReaction_theRequestsOfTheReporterAreNot() throws Exception {
-        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
-                URI.create("http://localhost:" + port + "/api/prices/17")).build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = requestPrice();
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(SERVER.productRequests).containsExactly("/api/products/17");
 
@@ -98,9 +97,26 @@ class StarterWithoutMessagingIT {
         assertThat(report.get("system").asString()).isEqualTo("jme");
         assertThat(report.get("component").asString()).isEqualTo("jme-ros-no-messaging");
 
-        // Further intervals: the token requests and the reports did not become actions without trigger
-        Thread.sleep(2500);
+        // Further intervals, each with a report: the token requests and the reports did not become actions without
+        // trigger. A request of the reporter would be counted in the interval after it, and so be in a later report
+        int reportsSeen = SERVER.reports.size();
+        awaitTrue(() -> {
+            requestPrice();
+            return SERVER.reports.size() >= reportsSeen + 2;
+        });
         assertThat(entries().map(entry -> entry.get("reactionId").asString())).noneMatch(id -> id.startsWith("#"));
+    }
+
+    private HttpResponse<String> requestPrice() {
+        try {
+            return HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                    URI.create("http://localhost:" + port + "/api/prices/17")).build(), HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Stream<JsonNode> definitionsWithTrigger() {

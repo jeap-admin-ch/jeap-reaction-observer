@@ -17,6 +17,12 @@ interface ReportSender {
     Response send(ReactionReport report, String accessToken, Duration timeout) throws IOException, InterruptedException;
 
     /**
+     * Releases the client, once, at shutdown after the last attempt.
+     */
+    default void close() {
+    }
+
+    /**
      * @param status     the status code of the response
      * @param retryAfter the header Retry-After, if present
      */

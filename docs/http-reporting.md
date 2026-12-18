@@ -37,11 +37,11 @@ jeap:
 
 | Property | Default | Description |
 |---|---|---|
-| `jeap.reaction.observer.reporting.http.url` | - | URL of the Reaction Observer Service, including its context path. Required |
+| `jeap.reaction.observer.reporting.http.url` | - | URL of the Reaction Observer Service, including its context path. Required. An `http` URL to another host than a loopback address is warned about at startup: the reports and their access token would go unencrypted |
 | `jeap.reaction.observer.reporting.http.client-registration-id` | - | Id of the OAuth2 client registration (grant type `client_credentials`) the reports are authenticated with. Required |
 | `jeap.reaction.observer.reporting.http.system-name` | component up to its first `-` | The system the reactions are reported for, e.g. `jme` for `jme-ros-order-service`. Set it if the name of the component does not start with the name of its system |
 | `jeap.reaction.observer.reporting.http.max-body-size` | `8MB` | Largest body of a report. Must not be larger than what the Reaction Observer Service (`jeap.reaction.observer.service.ingestion.max-report-size`, `8MB`) and the ingress in front of it accept |
-| `jeap.reaction.observer.reporting.http.attempt-timeout` | `60s` | How long one attempt may take until the response |
+| `jeap.reaction.observer.reporting.http.attempt-timeout` | `60s` | How long one attempt may take until the response. An attempt that first has to fetch an access token may take twice as long: the token endpoint has the same timeout |
 | `jeap.reaction.observer.reporting.http.connect-timeout` | `2s` | How long establishing a connection to the service or to the token endpoint may take |
 | `jeap.reaction.observer.reporting.http.shutdown-timeout` | `5s` | How long the last attempt at shutdown may take |
 
@@ -71,8 +71,9 @@ interval without counts is not sent.
   at a restart, and sends them again then.
 - A definition carries `identifiedAt`, the time the instance identified the reaction, as the event
   `reaction-identified-event` does; the Reaction Observer Service stores it for a reaction it does not know yet. If the
-  time is not known, e.g. after the instance forgot its reported definitions, the definition is sent without it, and
-  the Reaction Observer Service stores the time it receives it.
+  time is not known, e.g. after the instance forgot its reported definitions, or because the interval was closed right
+  after the identification, before the reporter learned its time, the definition is sent without it, and the
+  Reaction Observer Service stores the time it receives it.
 - A report is at most `max-body-size` large. An interval whose entries do not fit into one report is sent as several
   reports with the same timeframe, each with its own report id. An entry that does not fit into a report on its own
   is dropped and counted as `too_large`.

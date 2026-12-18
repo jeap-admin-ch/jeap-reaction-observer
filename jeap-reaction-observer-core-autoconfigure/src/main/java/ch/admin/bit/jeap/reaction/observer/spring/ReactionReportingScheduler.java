@@ -4,6 +4,7 @@ import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverService;
 import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ObservedInterval;
 import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ReactionReporter;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
 import org.springframework.scheduling.config.FixedRateTask;
@@ -15,13 +16,14 @@ import java.time.Instant;
 
 /**
  * Closes the intervals of counting and hands them over to the reporter of the instance, whatever its transport:
- * at a fixed rate, and a last time when the instance shuts down.
+ * at a fixed rate, and a last time when it is stopped. The reporter is shut down when the scheduler is destroyed, not
+ * when it is stopped: a context that is stopped can be started again.
  * <p>
  * Reporting is best-effort: if the reporter fails, the counts of the interval are lost, and the next interval is
  * reported as usual.
  */
 @Slf4j
-public class ReactionReportingScheduler implements SmartLifecycle, SchedulingConfigurer {
+public class ReactionReportingScheduler implements SmartLifecycle, SchedulingConfigurer, DisposableBean {
 
     private final ReactionObserverService reactionObserverService;
     private final ReactionReporter reporter;
@@ -84,7 +86,7 @@ public class ReactionReportingScheduler implements SmartLifecycle, SchedulingCon
     }
 
     /**
-     * Reports the counts of the last interval, then shuts the reporter down.
+     * Reports the counts of the last interval.
      */
     @Override
     public synchronized void stop() {
@@ -93,11 +95,14 @@ public class ReactionReportingScheduler implements SmartLifecycle, SchedulingCon
             closeInterval();
         } finally {
             running = false;
-            shutDownReporter();
         }
     }
 
-    private void shutDownReporter() {
+    /**
+     * Shuts the reporter down, after the last interval: the context stops the scheduler before it destroys it.
+     */
+    @Override
+    public synchronized void destroy() {
         try {
             reporter.shutdown();
         } catch (Exception e) {

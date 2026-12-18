@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 
 /**
  * The checked settings of the transport http. Everything the Reaction Observer Service checks in the envelope of a
@@ -26,6 +27,21 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
                              int maxBodySize, Duration attemptTimeout, Duration connectTimeout,
                              Duration shutdownTimeout) {
 
+    /**
+     * @return whether the reports and their access token are sent unencrypted to another host: by http, not to a
+     * loopback address. Allowed, as the network may be protected otherwise, but warned about at startup.
+     */
+    boolean sendsInClearText() {
+        return "http".equalsIgnoreCase(reportsUri.getScheme()) && !isLoopback(reportsUri.getHost());
+    }
+
+    /** Without a lookup of the name: localhost, 127.0.0.0/8 and ::1. */
+    private static boolean isLoopback(String host) {
+        String name = host.toLowerCase(Locale.ROOT);
+        return name.equals("localhost") || name.endsWith(".localhost") || name.matches("127(\\.\\d{1,3}){3}")
+               || name.equals("[::1]") || name.equals("[0:0:0:0:0:0:0:1]");
+    }
+
     /** The path of the reports below the URL of the Reaction Observer Service. */
     static final String REACTION_REPORTS_PATH = "/ingestion-api/reaction-reports";
 
@@ -36,7 +52,7 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
     /** A report of this size holds at least one large entry. */
     static final int MIN_BODY_SIZE = 64 * 1024;
 
-    private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
+    private static final String APPLICATION_NAME_PROPERTY = ReactionObserverProperties.APPLICATION_NAME_PROPERTY;
 
     /**
      * @param clientRegistrations null if the service has no OAuth2 client registrations

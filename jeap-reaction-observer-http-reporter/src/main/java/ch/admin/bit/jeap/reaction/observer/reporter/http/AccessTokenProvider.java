@@ -16,4 +16,10 @@ interface AccessTokenProvider {
      * Service did not accept it.
      */
     void invalidate();
+
+    /**
+     * Releases the client of the token endpoint, once, at shutdown after the last attempt.
+     */
+    default void close() {
+    }
 }

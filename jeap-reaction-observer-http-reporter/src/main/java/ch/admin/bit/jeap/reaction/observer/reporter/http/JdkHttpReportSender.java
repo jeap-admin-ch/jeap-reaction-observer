@@ -43,4 +43,10 @@ final class JdkHttpReportSender implements ReportSender {
         HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
         return new Response(response.statusCode(), response.headers().firstValue("Retry-After"));
     }
+
+    /** At once: the last attempt is over, or was interrupted at the end of the shutdown timeout. */
+    @Override
+    public void close() {
+        httpClient.shutdownNow();
+    }
 }

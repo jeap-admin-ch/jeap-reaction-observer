@@ -1,6 +1,8 @@
 package ch.admin.bit.jeap.reaction.observer.reporter.http;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -87,6 +89,24 @@ class HttpReportingSettingsTest {
 
             assertFails(environment, "jeap.reaction.observer.reporting.http.url");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://ros.example.ch", "http://localhost:8080", "http://LOCALHOST", "http://ros.localhost",
+            "http://127.0.0.1:8080", "http://127.1.2.3", "http://[::1]:8080"})
+    void encryptedOrToALoopbackAddress_notInClearText(String url) {
+        properties.setUrl(URI.create(url));
+
+        assertThat(HttpReportingSettings.of(properties, environment, clientRegistrations).sendsInClearText()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://ros.example.ch", "HTTP://ros.example.ch", "http://10.0.0.1", "http://127.0.0.1.example.ch",
+            "http://localhost.example.ch"})
+    void httpToAnotherHost_inClearText(String url) {
+        properties.setUrl(URI.create(url));
+
+        assertThat(HttpReportingSettings.of(properties, environment, clientRegistrations).sendsInClearText()).isTrue();
     }
 
     @Test

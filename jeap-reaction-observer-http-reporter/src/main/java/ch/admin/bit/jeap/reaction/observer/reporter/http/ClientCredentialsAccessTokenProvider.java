@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.client.registration.InMemoryClientReg
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 
 /**
@@ -28,6 +29,7 @@ final class ClientCredentialsAccessTokenProvider implements AccessTokenProvider 
     private final ClientRegistration clientRegistration;
     private final OAuth2AuthorizedClientService authorizedClients;
     private final AuthorizedClientServiceOAuth2AuthorizedClientManager authorizedClientManager;
+    private final HttpClient httpClient;
 
     /**
      * @param connectTimeout how long establishing the connection to the token endpoint may take
@@ -38,7 +40,8 @@ final class ClientCredentialsAccessTokenProvider implements AccessTokenProvider 
         InMemoryClientRegistrationRepository clientRegistrations = new InMemoryClientRegistrationRepository(clientRegistration);
         this.authorizedClients = new InMemoryOAuth2AuthorizedClientService(clientRegistrations);
         RestClientClientCredentialsTokenResponseClient tokenResponseClient = new RestClientClientCredentialsTokenResponseClient();
-        tokenResponseClient.setRestClient(tokenRestClient(connectTimeout, readTimeout));
+        this.httpClient = JdkHttpReportSender.httpClient(connectTimeout);
+        tokenResponseClient.setRestClient(tokenRestClient(httpClient, readTimeout));
         this.authorizedClientManager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrations, authorizedClients);
         this.authorizedClientManager.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
                 .clientCredentials(clientCredentials -> clientCredentials.accessTokenResponseClient(tokenResponseClient))
@@ -49,8 +52,8 @@ final class ClientCredentialsAccessTokenProvider implements AccessTokenProvider 
      * Configured like the default client of {@link RestClientClientCredentialsTokenResponseClient}, plus timeouts,
      * and without redirects.
      */
-    private static RestClient tokenRestClient(Duration connectTimeout, Duration readTimeout) {
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(JdkHttpReportSender.httpClient(connectTimeout));
+    private static RestClient tokenRestClient(HttpClient httpClient, Duration readTimeout) {
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(readTimeout);
         return RestClient.builder()
                 .requestFactory(requestFactory)
@@ -79,6 +82,11 @@ final class ClientCredentialsAccessTokenProvider implements AccessTokenProvider 
     @Override
     public void invalidate() {
         authorizedClients.removeAuthorizedClient(clientRegistration.getRegistrationId(), principalName());
+    }
+
+    @Override
+    public void close() {
+        httpClient.shutdownNow();
     }
 
     private String principalName() {

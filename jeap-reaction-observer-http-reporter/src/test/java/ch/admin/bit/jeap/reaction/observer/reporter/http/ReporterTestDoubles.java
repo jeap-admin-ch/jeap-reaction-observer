@@ -37,6 +37,8 @@ final class ReporterTestDoubles {
         Duration requestDuration = Duration.ZERO;
         /** Whether every request fails to connect, before the queued responses. */
         boolean unreachable;
+        /** The number of requests sent when the sender was closed, -1 if it was not. */
+        int closedAfter = -1;
 
         StubSender(ManualExecutor clock) {
             this.clock = clock;
@@ -71,6 +73,11 @@ final class ReporterTestDoubles {
             return (Response) response;
         }
 
+        @Override
+        public void close() {
+            closedAfter = sent.size();
+        }
+
         Sent last() {
             return sent.getLast();
         }
@@ -85,6 +92,7 @@ final class ReporterTestDoubles {
         private int generation = 1;
         private int failures;
         int invalidations;
+        boolean closed;
 
         void failNext(int count) {
             failures = count;
@@ -103,6 +111,11 @@ final class ReporterTestDoubles {
         public void invalidate() {
             invalidations++;
             generation++;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
         }
     }
 
