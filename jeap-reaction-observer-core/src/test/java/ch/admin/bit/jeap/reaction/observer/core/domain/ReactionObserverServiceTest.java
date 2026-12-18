@@ -441,10 +441,16 @@ class ReactionObserverServiceTest {
                 LockSupport.parkNanos(50_000);
             }
         });
+        AtomicLong observed = new AtomicLong();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         try {
             runInThreads(threadCount, () -> {
-                for (int i = 0; i < observationsPerThread; i++) {
+                // At least the given observations, and on until counts were fetched several times: on a fast
+                // machine the observers may otherwise end before the fetcher runs a second time
+                for (int i = 0; i < observationsPerThread
+                                || (fetchesWithCounts.get() < 3 && System.nanoTime() < deadline); i++) {
                     service.reactionObserved(reactions.get(i % reactions.size()));
+                    observed.incrementAndGet();
                 }
             });
         } finally {
@@ -454,12 +460,11 @@ class ReactionObserverServiceTest {
         fetcher.join(10_000);
 
         assertThat(fetcher.isAlive()).isFalse();
-        // The second fetch with counts proves that the first one was followed by observations
+        // A fetch with counts after another one proves that the first one was followed by observations
         assertThat(fetchesWithCounts.get())
                 .describedAs("Counts are fetched while the reactions are observed")
                 .isGreaterThan(1);
-        assertThat(fetched.get() + sumOf(countsOf(service)))
-                .isEqualTo((long) threadCount * observationsPerThread);
+        assertThat(fetched.get() + sumOf(countsOf(service))).isEqualTo(observed.get());
         assertThat(metrics.droppedInTotal()).isZero();
     }
 
