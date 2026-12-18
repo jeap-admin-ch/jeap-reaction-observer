@@ -45,6 +45,7 @@
     <modules>
         <module>jeap-reaction-observer-core</module>
         <module>jeap-reaction-observer-configuration</module>
+        <module>jeap-reaction-observer-core-autoconfigure</module>
         <module>jeap-reaction-observer-http</module>
         <module>jeap-reaction-observer-test</module>
         <module>jeap-reaction-observer-events</module>
@@ -63,6 +64,11 @@
             <dependency>
                 <groupId>ch.admin.bit.jeap</groupId>
                 <artifactId>jeap-reaction-observer-configuration</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ch.admin.bit.jeap</groupId>
+                <artifactId>jeap-reaction-observer-core-autoconfigure</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

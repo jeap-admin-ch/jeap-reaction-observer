@@ -4,21 +4,24 @@ import ch.admin.bit.jeap.messaging.avro.AvroMessage;
 import ch.admin.bit.jeap.messaging.avro.AvroMessageKey;
 import ch.admin.bit.jeap.messaging.kafka.properties.KafkaProperties;
 import ch.admin.bit.jeap.reaction.observer.configuration.ConditionalOnReactionObserverEnabled;
+import ch.admin.bit.jeap.reaction.observer.configuration.ConditionalOnReportingTransport;
 import ch.admin.bit.jeap.reaction.observer.configuration.ReactionObserverProperties;
-import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverService;
+import ch.admin.bit.jeap.reaction.observer.configuration.ReportingTransport;
 import ch.admin.bit.jeap.reaction.observer.events.producer.KafkaEventProducer;
-import ch.admin.bit.jeap.reaction.observer.events.scheduler.ReactionsObservedEventScheduler;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
+/**
+ * The reporter of the transport kafka. The core hands the identifications and the intervals over to it, see the
+ * ReactionObserverAutoConfiguration of the module jeap-reaction-observer-core-autoconfigure.
+ */
 @AutoConfiguration
 @EnableConfigurationProperties(ReactionObserverKafkaConfigProperties.class)
-@EnableScheduling
 @ConditionalOnReactionObserverEnabled
+@ConditionalOnReportingTransport(ReportingTransport.KAFKA)
 public class ReactionObserverEventAutoConfiguration {
 
     @Bean
@@ -29,11 +32,5 @@ public class ReactionObserverEventAutoConfiguration {
             Environment environment) {
         // The events report the version of the reaction model the service is configured to observe by
         return new KafkaEventProducer(kafkaProperties, config, kafkaTemplate, ReactionObserverProperties.of(environment).reactionModel());
-    }
-
-    @Bean
-    ReactionsObservedEventScheduler reactionsObservedEventScheduler(
-            ReactionObserverService reactionObserverService, KafkaEventProducer kafkaEventProducer) {
-        return new ReactionsObservedEventScheduler(reactionObserverService, kafkaEventProducer);
     }
 }

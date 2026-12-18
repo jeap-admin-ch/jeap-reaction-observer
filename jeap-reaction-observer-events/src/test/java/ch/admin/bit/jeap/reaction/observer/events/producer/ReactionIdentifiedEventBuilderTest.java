@@ -1,10 +1,12 @@
 package ch.admin.bit.jeap.reaction.observer.events.producer;
 
+import ch.admin.bit.jeap.messaging.avro.security.AvroClassSecurity;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Observation;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Reaction;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.ReactionModel;
 import ch.admin.bit.jeap.reaction.observer.event.identified.v2.ActionOnly;
 import ch.admin.bit.jeap.reaction.observer.event.identified.v2.ReactionIdentifiedEvent;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -15,6 +17,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 class ReactionIdentifiedEventBuilderTest {
+
+    /**
+     * Without a Spring context, the Avro whitelist of jEAP Messaging is installed by the test itself.
+     */
+    @BeforeAll
+    static void trustTheMessageTypes() {
+        AvroClassSecurity.installDefaultIfMissing();
+    }
 
     private static final Instant IDENTIFICATION_START = Instant.parse("2026-10-26T04:12:33.987Z");
     private static final UUID SERVICE_INSTANCE = UUID.fromString("019a1f3c-5b7e-7c41-9d2a-6f0e8b4c1a55");

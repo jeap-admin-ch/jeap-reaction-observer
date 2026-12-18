@@ -4,7 +4,6 @@ import ch.admin.bit.jeap.messaging.avro.AvroMessage;
 import ch.admin.bit.jeap.messaging.avro.AvroMessageKey;
 import ch.admin.bit.jeap.messaging.kafka.interceptor.JeapKafkaMessageCallback;
 import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverService;
-import ch.admin.bit.jeap.reaction.observer.events.scheduler.ReactionsObservedEventScheduler;
 import ch.admin.bit.jeap.reaction.observer.test.ReactionEventsTestConsumer;
 import ch.admin.bit.jeap.reaction.observer.test.ReactionKafkaTestBase;
 import ch.admin.bit.jeap.reaction.observer.test.TestMessages;
@@ -33,7 +32,7 @@ class ReactionObserverDisabledIT extends ReactionKafkaTestBase {
     @Autowired
     private ObjectProvider<JeapKafkaMessageCallback> jeapKafkaMessageCallbackObjectProvider;
     @Autowired
-    private ObjectProvider<ReactionsObservedEventScheduler> reactionsObservedEventSchedulerObjectProvider;
+    private ObjectProvider<ReactionReportingScheduler> reactionReportingSchedulerObjectProvider;
 
     @Test
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
@@ -53,7 +52,7 @@ class ReactionObserverDisabledIT extends ReactionKafkaTestBase {
                 .isEmpty();
         assertThat(jeapKafkaMessageCallbackObjectProvider)
                 .isEmpty();
-        assertThat(reactionsObservedEventSchedulerObjectProvider)
+        assertThat(reactionReportingSchedulerObjectProvider)
                 .isEmpty();
     }
 

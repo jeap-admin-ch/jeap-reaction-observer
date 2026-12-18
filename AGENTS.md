@@ -29,25 +29,30 @@ observing by the same reaction model version observe the same. See [docs/http-tr
 
 ```
 pom.xml                              # Parent POM (packaging=pom); declares the modules below
-jeap-reaction-observer-core/         # Domain model + recording: Observation, Reaction, ReactionRecorder, ReactionObserverService
-jeap-reaction-observer-configuration/ # Settings of the library as a whole: ReactionObserverProperties, @ConditionalOnReactionObserverEnabled
+jeap-reaction-observer-core/         # Domain model + recording: Observation, Reaction, ReactionRecorder, ReactionObserverService,
+                                     # reporter interface ReactionReporter with ObservedInterval/ReactionCount
+jeap-reaction-observer-configuration/ # Settings of the library as a whole: ReactionObserverProperties, @ConditionalOnReactionObserverEnabled,
+                                     # ReportingTransport, @ConditionalOnReportingTransport
+jeap-reaction-observer-core-autoconfigure/ # Spring config of the core: service, recorder, metrics, ReactionReportingScheduler
 jeap-reaction-observer-messaging/    # ObserverKafkaMessageCallback: JeapKafkaMessageCallback feeding the recorder
 jeap-reaction-observer-http/         # Reaction model version 2: client interceptor observing outgoing RestClient requests as actions,
                                      # Spring MVC interceptor observing incoming requests as triggers
-jeap-reaction-observer-events/       # Event builders, KafkaEventProducer, ReactionsObservedEventScheduler, config properties
-jeap-reaction-observer-starter/      # @AutoConfiguration wiring; main consumer-facing artifact
+jeap-reaction-observer-events/       # Reporter of the transport kafka: event builders, KafkaEventProducer, topic properties
+jeap-reaction-observer-starter/      # Brings all modules but test/header-starter; main consumer-facing artifact, no code of its own
 jeap-reaction-observer-test/         # Test fixtures (ReactionKafkaTestBase, test event builders, consumers)
 jeap-reaction-observer-header-starter/ # Standalone JEAP-REACTION-OBSERVATION response-header starter
 Jenkinsfile, publiccode.yml, CHANGELOG.md, LICENSE
 ```
 
-Dependency direction: `core` ← `configuration` ← `messaging` / `events` / `http` ← `starter`. The `http` module
-and with it the `configuration` module must not depend on jEAP Messaging, Kafka or Avro (enforced by a Maven
-Enforcer rule in `http`). The `http` module depends on the `header-starter` module: a trigger is named by its
+Dependency direction: `core` ← `configuration` ← `core-autoconfigure` / `messaging` / `events` / `http` ←
+`starter`. The `core-autoconfigure` and `http` modules and with them the `configuration` module must not depend
+on jEAP Messaging, Kafka or Avro (enforced by a Maven Enforcer rule in `core-autoconfigure` and `http`): a
+service without jEAP Messaging runs the core and the HTTP observation. The `http` module depends on the `header-starter` module: a trigger is named by its
 `OperationNameResolver`, so that trigger and response header never differ - do not build operation names
 anywhere else. The `messaging` module bridges
 jEAP Messaging's `JeapKafkaMessageCallback` to the `core` recorder; the `events` module turns
-recorded reactions into Avro Kafka events (`reaction-identified-event`, `reactions-observed-event`).
+recorded reactions into Avro Kafka events (`reaction-identified-event`, `reactions-observed-event`) as the
+reporter of the transport `kafka`.
 The `header-starter` module is independent: it must not depend on the other modules, jEAP Messaging,
 Kafka or Avro (enforced by a Maven Enforcer rule), as it is meant to be added to every jEAP service.
 
@@ -71,11 +76,22 @@ Kafka or Avro (enforced by a Maven Enforcer rule), as it is meant to be added to
   `jeap.reaction.observer.events.*`. The master switch is `jeap.reaction.observer.enabled` (default `true`).
 - Auto-configuration is registered via `@AutoConfiguration` and
   `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` in each of the
-  `messaging`, `events`, `http` and `starter` modules; all are gated on `jeap.reaction.observer.enabled`,
+  `core-autoconfigure`, `messaging`, `events` and `http` modules; all are gated on `jeap.reaction.observer.enabled`,
   except `UnobservedRestClientBuilderAutoConfiguration`: a service that uses the factory for clients without
   observation has to start with every configuration of the observer.
-- The library publishes its events with jEAP Messaging and therefore requires a working jEAP Messaging
-  configuration (`jeap.messaging.kafka.*`, including `systemName`/`serviceName`). The reaction events
+- The core hands identifications and closed intervals over to one `ReactionReporter` (internal interface, not an
+  extension point), the reporter of the transport the instance reports by: `jeap.reaction.observer.reporting.transport`
+  (`kafka` or `http`), read with `ReactionObserverProperties.of(environment).reportingTransport(classLoader)`.
+  Not set, it follows the service: `kafka` if jEAP Messaging (its `KafkaConfiguration`) is on the classpath, else
+  `http`. The transport is read as text, not bound to the enum. A reporter's auto-configuration carries
+  `@ConditionalOnReportingTransport`; the core (`ReactionObserverAutoConfiguration`) fails the start for a
+  chosen transport without reporter and runs without reporter (`ReactionReporter.NONE`) only if the transport
+  followed the service to `http`, which has no reporter yet (JEAP-7835). The `ReactionReportingScheduler` closes the
+  intervals for every transport (`jeap.reaction.observer.events.observed-event-rate-seconds`, a setting of
+  `ReactionObserverProperties` despite its name). Transport-neutral code goes into `core`/`core-autoconfigure`,
+  never into `events`.
+- With the transport `kafka` the library publishes its events with jEAP Messaging and therefore requires a working
+  jEAP Messaging configuration (`jeap.messaging.kafka.*`, including `systemName`/`serviceName`). The reaction events
   are exempt from message-contract validation, so consuming services do not declare contracts for them.
 - Recording is **best-effort**: exceptions in `ReactionObserverService` are caught and logged, never
   propagated. The observer's own events (`ReactionIdentifiedEvent`, `ReactionsObservedEvent`) and

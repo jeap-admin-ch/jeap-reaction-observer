@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.reaction.observer.events.producer;
 
 import ch.admin.bit.jeap.domainevent.avro.AvroDomainEventBuilder;
+import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ReactionCount;
 import ch.admin.bit.jeap.reaction.observer.event.observed.Observation;
 import ch.admin.bit.jeap.reaction.observer.event.observed.ReactionsObservedEvent;
 import ch.admin.bit.jeap.reaction.observer.event.observed.ReactionsObservedPayload;
@@ -9,10 +10,9 @@ import ch.admin.bit.jeap.reaction.observer.event.observed.Timeframe;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 
 class ReactionsObservedEventBuilder extends AvroDomainEventBuilder<ReactionsObservedEventBuilder, ReactionsObservedEvent> {
 
@@ -46,15 +46,11 @@ class ReactionsObservedEventBuilder extends AvroDomainEventBuilder<ReactionsObse
         return this;
     }
 
-    ReactionsObservedEventBuilder countByReactionId(Map<String, AtomicInteger> countByReactionId) {
-        this.observations = toObservations(countByReactionId);
-        return this;
-    }
-
-    private List<Observation> toObservations(Map<String, AtomicInteger> countByReactionId) {
-        return countByReactionId.entrySet().stream()
-                .map(entry -> toObservation(entry.getKey(), entry.getValue().get()))
+    ReactionsObservedEventBuilder counts(Collection<ReactionCount> counts) {
+        this.observations = counts.stream()
+                .map(count -> toObservation(count.reactionId(), count.count()))
                 .toList();
+        return this;
     }
 
     private static Observation toObservation(String reactionId, int count) {

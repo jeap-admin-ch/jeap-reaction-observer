@@ -4,10 +4,10 @@ import ch.admin.bit.jeap.reaction.observer.configuration.ReactionObserverPropert
 import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverMetrics;
 import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverService;
 import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionRecorder;
-import ch.admin.bit.jeap.reaction.observer.core.domain.listener.ReactionIdentifiedListener;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Observation;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Reaction;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.ReactionModel;
+import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ReactionReporter;
 import ch.admin.bit.jeap.reaction.observer.http.ReactionObserverHttpAutoConfiguration;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -39,7 +39,7 @@ class ReactionObserverConfigurationTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(RestClientAutoConfiguration.class,
                     ReactionObserverHttpAutoConfiguration.class, ReactionObserverAutoConfiguration.class))
-            .withUserConfiguration(ListenerConfiguration.class);
+            .withUserConfiguration(ReporterConfiguration.class);
 
     @Test
     void defaults() {
@@ -208,11 +208,11 @@ class ReactionObserverConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    static class ListenerConfiguration {
+    static class ReporterConfiguration {
 
         @Bean
-        ReactionIdentifiedListener reactionIdentifiedListener() {
-            return mock(ReactionIdentifiedListener.class);
+        ReactionReporter reactionReporter() {
+            return mock(ReactionReporter.class);
         }
     }
 }

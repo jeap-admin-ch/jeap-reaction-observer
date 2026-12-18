@@ -17,6 +17,10 @@
     <dependencies>
         <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
+            <artifactId>jeap-reaction-observer-core-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-reaction-observer-events</artifactId>
         </dependency>
         <dependency>
@@ -30,12 +34,6 @@
         <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
             <artifactId>jeap-reaction-observer-configuration</artifactId>
-        </dependency>
-        <!-- The metrics are optional: they are only registered if the service has a MeterRegistry. -->
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-core</artifactId>
-            <optional>true</optional>
         </dependency>
 
         <dependency>

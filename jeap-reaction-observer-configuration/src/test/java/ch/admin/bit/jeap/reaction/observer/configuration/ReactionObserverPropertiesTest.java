@@ -135,6 +135,109 @@ class ReactionObserverPropertiesTest {
                 .hasMessageContaining(ReactionObserverProperties.REIDENTIFICATION_PERIOD_PROPERTY);
     }
 
+    @Test
+    void reportingTransportNotConfigured_followsTheService() {
+        ReactionObserverProperties properties = ReactionObserverProperties.of(new MockEnvironment());
+
+        assertThat(properties.configuredReportingTransport()).isEmpty();
+        assertThat(properties.reportingTransport(true)).isEqualTo(ReportingTransport.KAFKA);
+        assertThat(properties.reportingTransport(false)).isEqualTo(ReportingTransport.HTTP);
+    }
+
+    /**
+     * A value that is set applies, also against jEAP Messaging on the classpath.
+     */
+    @ParameterizedTest
+    @CsvSource({"kafka,KAFKA", "http,HTTP", "HTTP,HTTP", "' Kafka ',KAFKA"})
+    void reportingTransportConfigured_applies(String value, ReportingTransport expected) {
+        ReactionObserverProperties properties = ReactionObserverProperties.of(new MockEnvironment()
+                .withProperty(ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY, value));
+
+        assertThat(properties.configuredReportingTransport()).contains(expected);
+        assertThat(properties.reportingTransport(true)).isEqualTo(expected);
+        assertThat(properties.reportingTransport(false)).isEqualTo(expected);
+    }
+
+    @Test
+    void reportingTransportBlank_isNotConfigured() {
+        ReactionObserverProperties properties = ReactionObserverProperties.of(new MockEnvironment()
+                .withProperty(ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY, " "));
+
+        assertThat(properties.configuredReportingTransport()).isEmpty();
+    }
+
+    /**
+     * The transport is read as text, so that a number is not taken for the position of a transport.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1", "rest", "kafka,http"})
+    void reportingTransportThatIsNone_isRejected(String value) {
+        ReactionObserverProperties properties = ReactionObserverProperties.of(new MockEnvironment()
+                .withProperty(ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY, value));
+
+        assertThatThrownBy(properties::configuredReportingTransport)
+                .isInstanceOf(InvalidConfigurationPropertyValueException.class)
+                .hasMessageContaining(ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY);
+        assertThatThrownBy(() -> properties.reportingTransport(true))
+                .isInstanceOf(InvalidConfigurationPropertyValueException.class);
+    }
+
+    @Test
+    void usesJeapMessaging_onlyWithJeapMessagingOnTheClasspath() {
+        assertThat(ReactionObserverProperties.usesJeapMessaging(getClass().getClassLoader()))
+                .describedAs("This module does not depend on jEAP Messaging")
+                .isFalse();
+        assertThat(ReactionObserverProperties.of(new MockEnvironment()).reportingTransport(getClass().getClassLoader()))
+                .isEqualTo(ReportingTransport.HTTP);
+    }
+
+    @Test
+    void componentName_kafka_isTheServiceNameOfJeapMessaging() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("spring.application.name", "application")
+                .withProperty("jeap.messaging.kafka.serviceName", "service");
+
+        assertThat(ReactionObserverProperties.componentName(environment, ReportingTransport.KAFKA)).contains("service");
+        assertThat(ReactionObserverProperties.componentName(environment, ReportingTransport.HTTP)).contains("application");
+    }
+
+    @Test
+    void componentName_kafkaWithoutServiceName_isTheApplicationName() {
+        MockEnvironment environment = new MockEnvironment().withProperty("spring.application.name", "application");
+
+        assertThat(ReactionObserverProperties.componentName(environment, ReportingTransport.KAFKA)).contains("application");
+    }
+
+    @Test
+    void componentName_notConfigured_isEmpty() {
+        assertThat(ReactionObserverProperties.componentName(new MockEnvironment(), ReportingTransport.HTTP)).isEmpty();
+    }
+
+    @Test
+    void reportingInterval_defaultsToFiveMinutes() {
+        assertThat(ReactionObserverProperties.of(new MockEnvironment()).validReportingInterval())
+                .isEqualTo(Duration.ofMinutes(5));
+    }
+
+    @Test
+    void reportingInterval_isRead() {
+        ReactionObserverProperties properties = ReactionObserverProperties.of(new MockEnvironment()
+                .withProperty(ReactionObserverProperties.OBSERVED_EVENT_RATE_SECONDS_PROPERTY, "3"));
+
+        assertThat(properties.validReportingInterval()).isEqualTo(Duration.ofSeconds(3));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void reportingIntervalShorterThanASecond_isRejected(String value) {
+        ReactionObserverProperties properties = ReactionObserverProperties.of(new MockEnvironment()
+                .withProperty(ReactionObserverProperties.OBSERVED_EVENT_RATE_SECONDS_PROPERTY, value));
+
+        assertThatThrownBy(properties::validReportingInterval)
+                .isInstanceOf(InvalidConfigurationPropertyValueException.class)
+                .hasMessageContaining(ReactionObserverProperties.OBSERVED_EVENT_RATE_SECONDS_PROPERTY);
+    }
+
     private static StandardEnvironment environmentOfYaml(String yamlValue) throws IOException {
         String yaml = "jeap:\n  reaction:\n    observer:\n      model-version: " + yamlValue + "\n";
         StandardEnvironment environment = new StandardEnvironment();

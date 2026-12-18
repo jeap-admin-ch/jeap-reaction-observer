@@ -5,6 +5,7 @@ import ch.admin.bit.jeap.reaction.observer.core.domain.listener.ReactionIdentifi
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Observation;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.ObservationType;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Reaction;
+import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ReactionCount;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -19,6 +20,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -106,7 +108,7 @@ class ReactionObserverServiceTest {
     }
 
     @Test
-    void getAndClearCountByReactionIdRetrievesAndClearsCounts() {
+    void getAndClearCountsRetrievesAndClearsCounts() {
         ReactionIdentifiedListener identifiedListener = mock(ReactionIdentifiedListener.class);
         ReactionObserverService service = new ReactionObserverService(identifiedListener, Runnable::run);
 
@@ -125,18 +127,40 @@ class ReactionObserverServiceTest {
         service.reactionObserved(reaction1); // Duplicate reaction to increment count
 
         // Retrieve and clear counts
-        Map<String, AtomicInteger> counts = service.getAndClearCountByReactionId();
+        Map<String, Integer> counts = countsOf(service);
 
-        // Verify counts by comparing AtomicInteger values
+        // Verify the counts
         assertThat(counts)
                 .hasSize(2)
-                .extractingByKey(reaction1.id()).extracting(AtomicInteger::get).isEqualTo(2);
+                .extractingByKey(reaction1.id()).isEqualTo(2);
         assertThat(counts)
-                .extractingByKey(reaction2.id()).extracting(AtomicInteger::get).isEqualTo(1);
+                .extractingByKey(reaction2.id()).isEqualTo(1);
 
         // Verify that counts are cleared
-        Map<String, AtomicInteger> clearedCounts = service.getAndClearCountByReactionId();
+        Map<String, Integer> clearedCounts = countsOf(service);
         assertThat(clearedCounts).isEmpty();
+    }
+
+    /**
+     * A reporter that sends the definitions of the reactions along with their counts finds the structure of every
+     * counted reaction next to its count, without a cache of definitions of its own.
+     */
+    @Test
+    void getAndClearCounts_countsCarryTheStructureOfTheirReaction() {
+        ReactionObserverService service = new ReactionObserverService(mock(ReactionIdentifiedListener.class), Runnable::run);
+        Reaction reaction = new Reaction(Observation.ofEvent("Trigger", "topic"),
+                List.of(Observation.ofEvent("Action", "topic")));
+        service.reactionObserved(reaction);
+        service.reactionObserved(reaction);
+
+        Map<String, ReactionCount> counts = service.getAndClearCounts();
+
+        assertThat(counts).containsOnlyKeys(reaction.id());
+        assertThat(counts.get(reaction.id()).reaction()).isEqualTo(reaction);
+        assertThat(counts.get(reaction.id()).count()).isEqualTo(2);
+        assertThatThrownBy(counts::clear)
+                .describedAs("The counts handed over do not change any more")
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
@@ -152,7 +176,7 @@ class ReactionObserverServiceTest {
 
         verify(identifiedListener, times(ReactionObserverService.MAX_REACTION_COUNT)).onReactionIdentified(any(), any());
         verify(identifiedListener, never()).onReactionIdentified(eq(reactionOverTheLimit), any());
-        assertThat(service.getAndClearCountByReactionId())
+        assertThat(countsOf(service))
                 .hasSize(ReactionObserverService.MAX_REACTION_COUNT)
                 .doesNotContainKey(reactionOverTheLimit.id());
         assertThat(service.identifiedReactionCount()).isEqualTo(ReactionObserverService.MAX_REACTION_COUNT);
@@ -174,10 +198,10 @@ class ReactionObserverServiceTest {
         service.reactionObserved(reactionsWithinTheLimit.getFirst());
         service.reactionObserved(reactionsWithinTheLimit.getLast());
 
-        Map<String, AtomicInteger> counts = service.getAndClearCountByReactionId();
-        assertThat(counts.get(reactionsWithinTheLimit.getFirst().id())).hasValue(2);
-        assertThat(counts.get(reactionsWithinTheLimit.getLast().id())).hasValue(2);
-        assertThat(counts.get(reactionsWithinTheLimit.get(1).id())).hasValue(1);
+        Map<String, Integer> counts = countsOf(service);
+        assertThat(counts.get(reactionsWithinTheLimit.getFirst().id())).isEqualTo(2);
+        assertThat(counts.get(reactionsWithinTheLimit.getLast().id())).isEqualTo(2);
+        assertThat(counts.get(reactionsWithinTheLimit.get(1).id())).isEqualTo(1);
     }
 
     @Test
@@ -198,7 +222,7 @@ class ReactionObserverServiceTest {
         verify(identifiedListener).onReactionIdentified(reaction, START);
         verify(identifiedListener).onReactionIdentified(reaction, START.plus(PERIOD));
         verifyNoMoreInteractions(identifiedListener);
-        assertThat(service.getAndClearCountByReactionId().get(reaction.id())).hasValue(4);
+        assertThat(countsOf(service).get(reaction.id())).isEqualTo(4);
     }
 
     @Test
@@ -208,7 +232,7 @@ class ReactionObserverServiceTest {
         Reaction reactionOverTheLimit = reaction(ReactionObserverService.MAX_REACTION_COUNT);
         reactions(0, ReactionObserverService.MAX_REACTION_COUNT).forEach(service::reactionObserved);
         service.reactionObserved(reactionOverTheLimit);
-        service.getAndClearCountByReactionId();
+        countsOf(service);
 
         clock.advance(PERIOD);
         assertThat(service.identifiedReactionCount())
@@ -217,7 +241,7 @@ class ReactionObserverServiceTest {
         service.reactionObserved(reactionOverTheLimit);
 
         verify(identifiedListener).onReactionIdentified(reactionOverTheLimit, START.plus(PERIOD));
-        assertThat(service.getAndClearCountByReactionId()).containsOnlyKeys(reactionOverTheLimit.id());
+        assertThat(countsOf(service)).containsOnlyKeys(reactionOverTheLimit.id());
         assertThat(service.identifiedReactionCount()).isEqualTo(1);
         assertThat(metrics.dropped(DroppedExecutionReason.REACTION_LIMIT)).isEqualTo(1);
     }
@@ -249,15 +273,15 @@ class ReactionObserverServiceTest {
                 .isEqualTo(3);
         assertThat(metrics.dropped(DroppedExecutionReason.COUNT_LIMIT)).isEqualTo(2);
         assertThat(metrics.dropped(DroppedExecutionReason.REACTION_LIMIT)).isZero();
-        Map<String, AtomicInteger> counts = service.getAndClearCountByReactionId();
+        Map<String, Integer> counts = countsOf(service);
         assertThat(counts).hasSize(limit).doesNotContainKey(oneTooMany.id());
-        assertThat(counts.get(lastOneTheCountsHaveRoomFor.id())).hasValue(1);
+        assertThat(counts.get(lastOneTheCountsHaveRoomFor.id())).isEqualTo(1);
         assertThat(counts.get(countedInFirstPeriod.id()))
                 .describedAs("A reaction that is counted already is counted also once the limit is reached")
-                .hasValue(2);
+                .isEqualTo(2);
 
         service.reactionObserved(oneTooMany);
-        assertThat(service.getAndClearCountByReactionId()).containsOnlyKeys(oneTooMany.id());
+        assertThat(countsOf(service)).containsOnlyKeys(oneTooMany.id());
     }
 
     @Test
@@ -346,7 +370,7 @@ class ReactionObserverServiceTest {
         verify(identifiedListener).onReactionIdentified(reaction, START);
         verify(identifiedListener).onReactionIdentified(reaction, START.plus(PERIOD));
         verifyNoMoreInteractions(identifiedListener);
-        assertThat(service.getAndClearCountByReactionId().get(reaction.id())).hasValue(3);
+        assertThat(countsOf(service).get(reaction.id())).isEqualTo(3);
         assertThat(metrics.droppedInTotal()).isZero();
     }
 
@@ -363,7 +387,7 @@ class ReactionObserverServiceTest {
         service.reactionObserved(reaction);
 
         verify(identifiedListener).onReactionIdentified(reaction, START);
-        assertThat(service.getAndClearCountByReactionId().get(reaction.id())).hasValue(1);
+        assertThat(countsOf(service).get(reaction.id())).isEqualTo(1);
         assertThat(metrics.droppedInTotal()).isZero();
     }
 
@@ -385,7 +409,7 @@ class ReactionObserverServiceTest {
             }
         });
 
-        int counted = service.getAndClearCountByReactionId().values().stream().mapToInt(AtomicInteger::get).sum();
+        int counted = countsOf(service).values().stream().mapToInt(Integer::intValue).sum();
         assertThat(counted).isEqualTo(threadCount * observationsPerThread);
         assertThat(metrics.droppedInTotal()).isZero();
         assertThat(reports).hasSizeGreaterThan(reactions.size());
@@ -409,7 +433,7 @@ class ReactionObserverServiceTest {
         AtomicInteger fetchesWithCounts = new AtomicInteger();
         Thread fetcher = Thread.ofPlatform().daemon().start(() -> {
             while (observing.get()) {
-                int counts = sumOf(service.getAndClearCountByReactionId());
+                int counts = sumOf(countsOf(service));
                 if (counts > 0) {
                     fetched.addAndGet(counts);
                     fetchesWithCounts.incrementAndGet();
@@ -434,7 +458,7 @@ class ReactionObserverServiceTest {
         assertThat(fetchesWithCounts.get())
                 .describedAs("Counts are fetched while the reactions are observed")
                 .isGreaterThan(1);
-        assertThat(fetched.get() + sumOf(service.getAndClearCountByReactionId()))
+        assertThat(fetched.get() + sumOf(countsOf(service)))
                 .isEqualTo((long) threadCount * observationsPerThread);
         assertThat(metrics.droppedInTotal()).isZero();
     }
@@ -465,8 +489,20 @@ class ReactionObserverServiceTest {
         }
     }
 
-    private static int sumOf(Map<String, AtomicInteger> counts) {
-        return counts.values().stream().mapToInt(AtomicInteger::get).sum();
+    private static int sumOf(Map<String, Integer> counts) {
+        return counts.values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    /**
+     * @return the counts the service hands over, by reaction id
+     */
+    private static Map<String, Integer> countsOf(ReactionObserverService service) {
+        Map<String, Integer> counts = new HashMap<>();
+        service.getAndClearCounts().forEach((reactionId, reactionCount) -> {
+            assertThat(reactionCount.reactionId()).isEqualTo(reactionId);
+            counts.put(reactionId, reactionCount.count());
+        });
+        return counts;
     }
 
     /**
@@ -556,7 +592,7 @@ class ReactionObserverServiceTest {
 
                 assertThat(notified.await(10, TimeUnit.SECONDS)).isTrue();
                 assertThat(notifyingThread.get()).isEqualTo(ReactionObserverService.IDENTIFICATION_THREAD_NAME);
-                assertThat(service.getAndClearCountByReactionId()).containsOnlyKeys(reaction.id());
+                assertThat(countsOf(service)).containsOnlyKeys(reaction.id());
             } finally {
                 release.countDown(); // before closing the service, which waits for the listener
             }
@@ -586,8 +622,8 @@ class ReactionObserverServiceTest {
 
         verify(identifiedListener, times(2)).onReactionIdentified(eq(reaction), any());
         // The executor reports in the observing thread: the first report has failed before the execution is counted
-        assertThat(service.getAndClearCountByReactionId())
-                .extractingByKey(reaction.id()).extracting(AtomicInteger::get).isEqualTo(2);
+        assertThat(countsOf(service))
+                .extractingByKey(reaction.id()).isEqualTo(2);
         assertThat(metrics.dropped(DroppedExecutionReason.NOT_IDENTIFIED)).isEqualTo(1);
     }
 
@@ -615,8 +651,8 @@ class ReactionObserverServiceTest {
 
         service.reactionObserved(reaction);
         verify(identifiedListener, times(1)).onReactionIdentified(eq(reaction), any());
-        assertThat(service.getAndClearCountByReactionId())
-                .extractingByKey(reaction.id()).extracting(AtomicInteger::get).isEqualTo(1);
+        assertThat(countsOf(service))
+                .extractingByKey(reaction.id()).isEqualTo(1);
         assertThat(metrics.dropped(DroppedExecutionReason.NOT_IDENTIFIED)).isEqualTo(1);
     }
 
@@ -641,13 +677,13 @@ class ReactionObserverServiceTest {
             service.reactionObserved(identifiedBefore);
             closedService = service;
         }
-        closedService.getAndClearCountByReactionId();
+        countsOf(closedService);
 
         closedService.reactionObserved(identifiedBefore);
         closedService.reactionObserved(newAfterClose);
 
         verify(identifiedListener, never()).onReactionIdentified(eq(newAfterClose), any());
-        assertThat(closedService.getAndClearCountByReactionId()).containsOnlyKeys(identifiedBefore.id());
+        assertThat(countsOf(closedService)).containsOnlyKeys(identifiedBefore.id());
         assertThat(metrics.dropped(DroppedExecutionReason.NOT_IDENTIFIED)).isEqualTo(1);
     }
 

@@ -3,11 +3,13 @@ package ch.admin.bit.jeap.reaction.observer.core.domain;
 import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverMetrics.DroppedExecutionReason;
 import ch.admin.bit.jeap.reaction.observer.core.domain.listener.ReactionIdentifiedListener;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Reaction;
+import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ReactionCount;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,7 +31,7 @@ public class ReactionObserverService implements AutoCloseable {
     /**
      * The maximum number of different reactions an instance identifies in one identification period, and the
      * maximum number of different reactions it counts between two calls of
-     * {@link #getAndClearCountByReactionId()}. Limited to avoid memory issues, and to keep the event with the
+     * {@link #getAndClearCounts()}. Limited to avoid memory issues, and to keep the event with the
      * counts from growing: it has one entry per counted reaction.
      * <p>
      * An instance that observes more different reactions than that cannot observe and count all of them
@@ -68,7 +70,7 @@ public class ReactionObserverService implements AutoCloseable {
     /**
      * Read with the read lock of {@link #countsLock}, replaced with its write lock.
      */
-    private Map<String, AtomicInteger> countByReactionId = new ConcurrentHashMap<>();
+    private Map<String, Counter> countByReactionId = new ConcurrentHashMap<>();
     private final Object newCountLock = new Object();
     private final AtomicReference<IdentificationPeriod> identificationPeriod;
 
@@ -226,18 +228,25 @@ public class ReactionObserverService implements AutoCloseable {
     }
 
     /**
-     * Waits for the executions that are being counted at this moment, which takes no longer than counting them:
-     * the counts returned do not change any more.
+     * Waits for the executions that are being counted at this moment, which takes no longer than counting them.
+     * The counts returned are values that do not change any more, each with the structure of its reaction: the
+     * reaction of its first execution in the interval.
+     *
+     * @return the counts since the last call, by reaction id
      */
-    public Map<String, AtomicInteger> getAndClearCountByReactionId() {
+    public Map<String, ReactionCount> getAndClearCounts() {
+        Map<String, Counter> counts;
         countsLock.writeLock().lock();
         try {
-            Map<String, AtomicInteger> counts = countByReactionId;
+            counts = countByReactionId;
             countByReactionId = new ConcurrentHashMap<>();
-            return counts;
         } finally {
             countsLock.writeLock().unlock();
         }
+        // Nobody counts in the map any more once it is replaced: the write lock waited for the counting threads
+        Map<String, ReactionCount> reactionCounts = HashMap.newHashMap(counts.size());
+        counts.forEach((reactionId, counter) -> reactionCounts.put(reactionId, counter.toReactionCount()));
+        return Map.copyOf(reactionCounts);
     }
 
     /**
@@ -251,13 +260,13 @@ public class ReactionObserverService implements AutoCloseable {
      * executions dropped then are not made up for.
      * <p>
      * Counting threads share the read lock and do not wait for each other. They only wait while the counts are
-     * fetched, see {@link #getAndClearCountByReactionId()}.
+     * fetched, see {@link #getAndClearCounts()}.
      */
     private void countReaction(Reaction reaction) {
         boolean counted;
         countsLock.readLock().lock();
         try {
-            counted = count(countByReactionId, reaction.id());
+            counted = count(countByReactionId, reaction);
         } finally {
             countsLock.readLock().unlock();
         }
@@ -272,33 +281,49 @@ public class ReactionObserverService implements AutoCloseable {
      *
      * @return whether the execution is counted, false if the counts have no room for a further reaction
      */
-    private boolean count(Map<String, AtomicInteger> counts, String reactionId) {
+    private boolean count(Map<String, Counter> counts, Reaction reaction) {
         // Read before the lookup, so that a reaction another thread adds as the last one in between is found
         boolean full = counts.size() >= MAX_REACTION_COUNT;
-        AtomicInteger count = counts.get(reactionId);
-        if (count == null && !full) {
-            count = addCount(counts, reactionId);
+        Counter counter = counts.get(reaction.id());
+        if (counter == null && !full) {
+            counter = addCounter(counts, reaction);
         }
-        if (count == null) {
+        if (counter == null) {
             return false;
         }
-        count.incrementAndGet();
+        counter.count.incrementAndGet();
         return true;
     }
 
     /**
      * Only a reaction that is to be added waits for the lock, which keeps the limit exact.
      *
-     * @return the count of the reaction, or null if the counts have no room for a further reaction
+     * @return the counter of the reaction, or null if the counts have no room for a further reaction
      */
-    private AtomicInteger addCount(Map<String, AtomicInteger> counts, String reactionId) {
+    private Counter addCounter(Map<String, Counter> counts, Reaction reaction) {
         synchronized (newCountLock) {
-            AtomicInteger count = counts.get(reactionId);
-            if (count == null && counts.size() < MAX_REACTION_COUNT) {
-                count = new AtomicInteger();
-                counts.put(reactionId, count);
+            Counter counter = counts.get(reaction.id());
+            if (counter == null && counts.size() < MAX_REACTION_COUNT) {
+                counter = new Counter(reaction);
+                counts.put(reaction.id(), counter);
             }
-            return count;
+            return counter;
+        }
+    }
+
+    /**
+     * The count of a reaction while it is counted, with the reaction it was added with.
+     */
+    private static final class Counter {
+        private final Reaction reaction;
+        private final AtomicInteger count = new AtomicInteger();
+
+        private Counter(Reaction reaction) {
+            this.reaction = reaction;
+        }
+
+        private ReactionCount toReactionCount() {
+            return new ReactionCount(reaction, count.get());
         }
     }
 

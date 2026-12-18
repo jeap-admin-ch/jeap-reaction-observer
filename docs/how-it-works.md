@@ -61,10 +61,12 @@ The observer's own events (`ReactionIdentifiedEvent`, `ReactionsObservedEvent`) 
    An execution of a reaction that is not marked is not counted: a Reaction Observer Service does not
    store the count of a reaction it does not know.
 
-On a schedule, `ReactionsObservedEventScheduler` drains the counters and publishes a single
-`ReactionsObservedEvent` to the `reactions-observed-topic` with the per-reaction counts for the
-elapsed timeframe (the interval is `observed-event-rate-seconds`, default 300s). If no reactions were
-observed in a timeframe, no event is sent. A final event is also published on graceful shutdown. Intervals
+On a schedule, the `ReactionReportingScheduler` of the core drains the counters and hands the counts of the
+elapsed interval over to the reporter of the [transport](reporting-transport.md) the instance reports by (the
+interval is `observed-event-rate-seconds`, default 300s). With the transport `kafka`, the reporter publishes a
+single `ReactionsObservedEvent` to the `reactions-observed-topic` with the per-reaction counts for the
+timeframe. If no reactions were observed in a timeframe, no event is sent. A final interval is also reported
+on graceful shutdown. Intervals
 of seconds only make sense in tests and demos: in operation, choose minutes. The publication of the counts
 cannot be switched off.
 
@@ -190,4 +192,5 @@ the service.
 - [HTTP requests as actions](http-requests.md)
 - [HTTP requests as triggers](http-triggers.md)
 - [Configuration reference](configuration.md)
+- [Reporting transport](reporting-transport.md)
 - [System behaviour documentation](system-behaviour-documentation.md)

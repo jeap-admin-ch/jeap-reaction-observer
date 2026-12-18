@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+### Added
+- Property `jeap.reaction.observer.reporting.transport` (`kafka` or `http`) chooses the way an instance reports its
+  reactions. Not set, it follows the service: `kafka` with jEAP Messaging, else `http`. The transport `http` is not
+  available yet: setting it fails the start, and a service without jEAP Messaging observes but does not report.
+- Module `jeap-reaction-observer-core-autoconfigure`: the Spring configuration of the core, without jEAP Messaging,
+  Kafka or Avro. The starter brings it.
+
+### Changed
+- Internal refactoring without change of behaviour: the core hands identifications and counts over to a reporter of
+  the transport; the Kafka event publication is the reporter of the transport `kafka`. Events, reaction ids and the
+  reaction model version are unchanged.
+- `ReactionsObservedEventScheduler` is replaced by `ReactionReportingScheduler` in the core.
+
 ## [11.59.0] - 2026-12-19
 
 ### Changed

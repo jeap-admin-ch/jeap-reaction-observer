@@ -14,9 +14,10 @@ reactions to incoming messages are observed and published. For what the library 
 </dependency>
 ```
 
-The version is managed by the jEAP Spring Boot parent. The starter pulls in the `messaging`,
-`events` and `http` modules with the `configuration` module they share, and registers the Spring Boot
-auto-configuration. The library is enabled by default.
+The version is managed by the jEAP Spring Boot parent. The starter pulls in the `core-autoconfigure`,
+`messaging`, `events` and `http` modules with the `configuration` module they share, which register the Spring
+Boot auto-configuration. The library is enabled by default. A service with jEAP Messaging reports by Kafka
+without further configuration, see [Reporting transport](reporting-transport.md).
 
 ## 2. Prerequisite: jEAP Messaging
 
@@ -63,11 +64,12 @@ fails with a clear error otherwise.
 Start the service. The library tracks and emits events automatically. When it is active you will see:
 
 ```
-INFO Starting ReactionsObservedEventScheduler
+INFO Starting the reporting of the reactions every PT5M by kafka
 ```
 
 ## Related
 
 - [How it works](how-it-works.md)
 - [Configuration reference](configuration.md)
+- [Reporting transport](reporting-transport.md)
 - [System behaviour documentation](system-behaviour-documentation.md)

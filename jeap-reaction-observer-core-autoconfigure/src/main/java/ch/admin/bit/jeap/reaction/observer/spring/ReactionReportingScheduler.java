@@ -1,0 +1,103 @@
+package ch.admin.bit.jeap.reaction.observer.spring;
+
+import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverService;
+import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ObservedInterval;
+import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ReactionReporter;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.scheduling.annotation.SchedulingConfigurer;
+import org.springframework.scheduling.config.FixedRateTask;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * Closes the intervals of counting and hands them over to the reporter of the instance, whatever its transport:
+ * at a fixed rate, and a last time when the instance shuts down.
+ * <p>
+ * Reporting is best-effort: if the reporter fails, the counts of the interval are lost, and the next interval is
+ * reported as usual.
+ */
+@Slf4j
+public class ReactionReportingScheduler implements SmartLifecycle, SchedulingConfigurer {
+
+    private final ReactionObserverService reactionObserverService;
+    private final ReactionReporter reporter;
+    private final Duration interval;
+    private final Clock clock;
+    private Instant intervalStart;
+    private volatile boolean running;
+
+    /**
+     * @param interval how long an interval lasts, also the delay of the first one
+     * @param clock    gives the start and end of the intervals
+     */
+    public ReactionReportingScheduler(ReactionObserverService reactionObserverService, ReactionReporter reporter,
+                                      Duration interval, Clock clock) {
+        this.reactionObserverService = reactionObserverService;
+        this.reporter = reporter;
+        this.interval = interval;
+        this.clock = clock;
+    }
+
+    @Override
+    public void configureTasks(ScheduledTaskRegistrar taskRegistrar) {
+        taskRegistrar.addFixedRateTask(new FixedRateTask(this::closeInterval, interval, interval));
+    }
+
+    /**
+     * Closes the current interval and hands it over to the reporter, if the scheduler is running. The next
+     * interval starts where this one ends.
+     */
+    public synchronized void closeInterval() {
+        if (!running) {
+            return;
+        }
+        Instant start = intervalStart;
+        Instant end = clock.instant();
+        intervalStart = end;
+        ObservedInterval observedInterval = new ObservedInterval(start, end, reactionObserverService.getAndClearCounts());
+        try {
+            if (observedInterval.isEmpty()) {
+                log.trace("No reactions observed from {} to {}", start, end);
+            } else {
+                log.debug("Reporting the counts from {} to {}: {}", start, end, observedInterval.countsByReactionId());
+            }
+            reporter.intervalClosed(observedInterval);
+        } catch (Exception e) {
+            // Best-effort: the next interval is reported as usual
+            log.warn("Reporting the counts of the reactions from {} to {} failed, they are lost", start, end, e);
+        }
+    }
+
+    @Override
+    public synchronized void start() {
+        log.info("Starting the reporting of the reactions every {} by {}", interval, reporter);
+        if (intervalStart == null) {
+            intervalStart = clock.instant();
+        }
+        running = true;
+    }
+
+    /**
+     * Reports the counts of the last interval, then shuts the reporter down.
+     */
+    @Override
+    public synchronized void stop() {
+        log.info("Stopping the reporting of the reactions");
+        closeInterval();
+        running = false;
+        try {
+            reporter.shutdown();
+        } catch (Exception e) {
+            log.warn("Shutting down the reporter of the reactions failed", e);
+        }
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+}

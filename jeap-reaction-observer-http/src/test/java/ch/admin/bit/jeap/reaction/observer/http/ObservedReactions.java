@@ -67,8 +67,8 @@ class ObservedReactions implements ReactionIdentifiedListener {
      * @return how often each reaction has been counted since the last call, by reaction id
      */
     Map<String, Integer> countsSinceLastCall() {
-        return reactionObserverService.getAndClearCountByReactionId().entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().get()));
+        return reactionObserverService.getAndClearCounts().entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().count()));
     }
 
     /**
@@ -85,6 +85,6 @@ class ObservedReactions implements ReactionIdentifiedListener {
      */
     void clear() {
         identified.clear();
-        reactionObserverService.getAndClearCountByReactionId();
+        reactionObserverService.getAndClearCounts();
     }
 }
