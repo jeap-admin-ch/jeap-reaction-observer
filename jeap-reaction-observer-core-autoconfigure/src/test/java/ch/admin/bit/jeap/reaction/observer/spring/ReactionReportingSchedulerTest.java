@@ -109,6 +109,49 @@ class ReactionReportingSchedulerTest {
     }
 
     @Test
+    void closeInterval_clockSetBack_reportsTheCountsInAnIntervalThatEndsWhereItStarts() {
+        scheduler.start();
+        service.reactionObserved(REACTION);
+        clock.advance(Duration.ofSeconds(-30));
+
+        scheduler.closeInterval();
+
+        ObservedInterval interval = reportedIntervals(1).getFirst();
+        assertThat(interval.start()).isEqualTo(START);
+        assertThat(interval.end()).isEqualTo(START);
+        assertThat(interval.countsByReactionId().get(REACTION.id()).count()).isEqualTo(1);
+    }
+
+    @Test
+    void closeInterval_clockSetBack_nextIntervalStartsWhereTheLastEnds() {
+        scheduler.start();
+        clock.advance(Duration.ofSeconds(-30));
+        scheduler.closeInterval();
+        clock.advance(INTERVAL);
+
+        scheduler.closeInterval();
+
+        List<ObservedInterval> intervals = reportedIntervals(2);
+        assertThat(intervals.get(1).start()).isEqualTo(START);
+        assertThat(intervals.get(1).end()).isEqualTo(START.minusSeconds(30).plus(INTERVAL));
+    }
+
+    @Test
+    void stop_countsCannotBeRead_stopsAndShutsTheReporterDown() {
+        ReactionObserverService failingService = mock(ReactionObserverService.class);
+        when(failingService.getAndClearCounts()).thenThrow(new IllegalStateException("failed"));
+        ReactionReportingScheduler failingScheduler =
+                new ReactionReportingScheduler(failingService, reporter, INTERVAL, clock);
+        failingScheduler.start();
+
+        failingScheduler.stop();
+
+        assertThat(failingScheduler.isRunning()).isFalse();
+        verify(reporter, never()).intervalClosed(any());
+        verify(reporter).shutdown();
+    }
+
+    @Test
     void stop_reportsTheLastIntervalThenShutsTheReporterDown() {
         scheduler.start();
         service.reactionObserved(REACTION);

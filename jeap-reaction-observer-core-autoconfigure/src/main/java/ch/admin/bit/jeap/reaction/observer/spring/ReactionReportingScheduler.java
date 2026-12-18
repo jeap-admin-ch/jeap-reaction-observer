@@ -56,10 +56,12 @@ public class ReactionReportingScheduler implements SmartLifecycle, SchedulingCon
             return;
         }
         Instant start = intervalStart;
-        Instant end = clock.instant();
+        // The clock is a wall clock and can be set back, e.g. by NTP: the interval then ends where it starts, so
+        // that its counts are still reported
+        Instant end = latest(start, clock.instant());
         intervalStart = end;
-        ObservedInterval observedInterval = new ObservedInterval(start, end, reactionObserverService.getAndClearCounts());
         try {
+            ObservedInterval observedInterval = new ObservedInterval(start, end, reactionObserverService.getAndClearCounts());
             if (observedInterval.isEmpty()) {
                 log.trace("No reactions observed from {} to {}", start, end);
             } else {
@@ -87,13 +89,24 @@ public class ReactionReportingScheduler implements SmartLifecycle, SchedulingCon
     @Override
     public synchronized void stop() {
         log.info("Stopping the reporting of the reactions");
-        closeInterval();
-        running = false;
+        try {
+            closeInterval();
+        } finally {
+            running = false;
+            shutDownReporter();
+        }
+    }
+
+    private void shutDownReporter() {
         try {
             reporter.shutdown();
         } catch (Exception e) {
             log.warn("Shutting down the reporter of the reactions failed", e);
         }
+    }
+
+    private static Instant latest(Instant first, Instant second) {
+        return second.isBefore(first) ? first : second;
     }
 
     @Override
