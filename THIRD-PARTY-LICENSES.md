@@ -24,6 +24,7 @@ Apache License Version 2.0
  * ch.admin.bit.jeap:jeap-messaging-model - [ch.admin.bit.jeap:jeap-messaging-model](https://github.com/jeap-admin-ch/jeap-messaging/tree/main/jeap-messaging-model)
  * ch.admin.bit.jeap:jeap-reaction-observer-configuration - [ch.admin.bit.jeap:jeap-reaction-observer-configuration](https://github.com/jeap-admin-ch/jeap-reaction-observer/tree/main/jeap-reaction-observer-configuration)
  * ch.admin.bit.jeap:jeap-reaction-observer-core - [ch.admin.bit.jeap:jeap-reaction-observer-core](https://github.com/jeap-admin-ch/jeap-reaction-observer/tree/main/jeap-reaction-observer-core)
+ * ch.admin.bit.jeap:jeap-reaction-observer-core-autoconfigure - [ch.admin.bit.jeap:jeap-reaction-observer-core-autoconfigure](https://github.com/jeap-admin-ch/jeap-reaction-observer/tree/main/jeap-reaction-observer-core-autoconfigure)
  * ch.admin.bit.jeap:jeap-reaction-observer-events - [ch.admin.bit.jeap:jeap-reaction-observer-events](https://github.com/jeap-admin-ch/jeap-reaction-observer/tree/main/jeap-reaction-observer-events)
  * ch.admin.bit.jeap:jeap-reaction-observer-header-starter - [ch.admin.bit.jeap:jeap-reaction-observer-header-starter](https://github.com/jeap-admin-ch/jeap-reaction-observer/tree/main/jeap-reaction-observer-header-starter)
  * ch.admin.bit.jeap:jeap-reaction-observer-http - [ch.admin.bit.jeap:jeap-reaction-observer-http](https://github.com/jeap-admin-ch/jeap-reaction-observer/tree/main/jeap-reaction-observer-http)
