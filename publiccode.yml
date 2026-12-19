@@ -1,8 +1,8 @@
 publiccodeYmlVersion: 0.4.0
 name: jeap-reaction-observer
 applicationSuite: jEAP
-softwareVersion: 11.58.1
-releaseDate: 2026-12-18
+softwareVersion: 11.59.0
+releaseDate: 2026-12-19
 url: "https://github.com/jeap-admin-ch/jeap-reaction-observer.git"
 landingURL: "https://github.com/jeap-admin-ch/jeap"
 platforms:
