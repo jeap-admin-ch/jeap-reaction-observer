@@ -175,7 +175,8 @@ public class ReactionObserverProperties {
      */
     public static Optional<String> httpComponentName(Environment environment) {
         return Optional.ofNullable(Binder.get(environment).bind(APPLICATION_NAME_PROPERTY, String.class).orElse(null))
-                .filter(name -> !name.isBlank());
+                .map(String::strip)
+                .filter(name -> !name.isEmpty());
     }
 
     /**

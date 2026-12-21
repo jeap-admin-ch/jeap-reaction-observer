@@ -75,6 +75,13 @@ class ReactionObserverAutoConfigurationTest {
     }
 
     @Test
+    void invalidModelWithoutReporter_failsTheStart() {
+        contextRunner.withPropertyValues("jeap.reaction.observer.model-version=3")
+                .run(context -> assertThat(context).hasFailed().getFailure()
+                        .hasStackTraceContaining("jeap.reaction.observer.model-version"));
+    }
+
+    @Test
     void invalidTransport_failsTheStart() {
         contextRunner.withPropertyValues("jeap.reaction.observer.reporting.transport=mail")
                 .run(context -> assertThat(context).hasFailed().getFailure()

@@ -6,6 +6,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 
+import static ch.admin.bit.jeap.reaction.observer.configuration.ReportingTransport.KAFKA;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -17,7 +18,7 @@ class HttpTriggerComponentNameTest {
     void namesDiffer_warns(CapturedOutput output) {
         MockEnvironment environment = new MockEnvironment().withProperty("jeap.messaging.kafka.service-name", "partner");
 
-        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", environment)).isTrue();
+        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", environment, KAFKA)).isTrue();
 
         assertThat(output).contains(WARNING).contains("'partner-service'").contains("'partner'");
     }
@@ -26,7 +27,7 @@ class HttpTriggerComponentNameTest {
     void namesDiffer_componentNameInCamelCase_warns(CapturedOutput output) {
         MockEnvironment environment = new MockEnvironment().withProperty("jeap.messaging.kafka.serviceName", "partner");
 
-        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", environment)).isTrue();
+        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", environment, KAFKA)).isTrue();
 
         assertThat(output).contains(WARNING);
     }
@@ -35,14 +36,14 @@ class HttpTriggerComponentNameTest {
     void namesAreEqual_doesNotWarn(CapturedOutput output) {
         MockEnvironment environment = new MockEnvironment().withProperty("jeap.messaging.kafka.service-name", "partner-service");
 
-        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", environment)).isFalse();
+        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", environment, KAFKA)).isFalse();
 
         assertThat(output).doesNotContain(WARNING);
     }
 
     @Test
     void noComponentName_doesNotWarn(CapturedOutput output) {
-        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", new MockEnvironment())).isFalse();
+        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("partner-service", new MockEnvironment(), KAFKA)).isFalse();
 
         assertThat(output).doesNotContain(WARNING);
     }
@@ -51,8 +52,8 @@ class HttpTriggerComponentNameTest {
     void noProvider_doesNotWarn(CapturedOutput output) {
         MockEnvironment environment = new MockEnvironment().withProperty("jeap.messaging.kafka.service-name", "partner");
 
-        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("", environment)).isFalse();
-        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider(null, environment)).isFalse();
+        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider("", environment, KAFKA)).isFalse();
+        assertThat(HttpTriggerComponentName.warnIfDifferentFromProvider(null, environment, KAFKA)).isFalse();
 
         assertThat(output).doesNotContain(WARNING);
     }

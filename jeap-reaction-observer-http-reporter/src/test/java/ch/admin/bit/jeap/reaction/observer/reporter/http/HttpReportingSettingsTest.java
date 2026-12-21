@@ -102,6 +102,14 @@ class HttpReportingSettingsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = {0, 65536})
+    void invalidPort_failsTheStart(int port) {
+        properties.setUrl(URI.create("https://ros.example.ch:" + port));
+
+        assertFails(environment, "jeap.reaction.observer.reporting.http.url");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"https://user:secret@ros.example.ch/ros", "https://user:secret@ros.example.ch/ros?x=1",
             "//user:secret@ros.example.ch/ros", "ftp://user:secret@ros.example.ch"})
     void urlWithUserInfo_failsTheStartWithoutShowingIt(String url) {

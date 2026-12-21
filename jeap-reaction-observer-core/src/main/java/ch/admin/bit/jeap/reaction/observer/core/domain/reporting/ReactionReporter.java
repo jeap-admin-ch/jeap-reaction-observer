@@ -46,12 +46,20 @@ public interface ReactionReporter extends ReactionIdentifiedListener {
     void onReactionIdentified(Reaction reaction, Instant identificationStart);
 
     /**
-     * Called when an interval of counting is closed, also when nothing was counted in it, and a last time when
-     * the instance shuts down. Called on a thread of the scheduler, never on the observing thread, and never
+     * Called when an interval of counting is closed, also when nothing was counted in it.
+     * Called on a thread of the scheduler, never on the observing thread, and never
      * concurrently. A failure is logged and the counts of the interval are lost: the next interval is reported
      * as usual.
      */
     void intervalClosed(ObservedInterval interval);
+
+    /**
+     * The scheduler is stopping. Report this interval without scheduling retries, but stay ready for a restart
+     * until {@link #shutdown()}.
+     */
+    default void lastIntervalClosed(ObservedInterval interval) {
+        intervalClosed(interval);
+    }
 
     /**
      * Called once when the instance shuts down, after the last interval. Returns within a short time.

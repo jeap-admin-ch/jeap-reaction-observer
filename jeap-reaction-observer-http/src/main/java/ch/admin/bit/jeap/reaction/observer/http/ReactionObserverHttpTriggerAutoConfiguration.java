@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.reaction.observer.http;
 
 import ch.admin.bit.jeap.reaction.observer.configuration.ConditionalOnReactionObserverEnabled;
+import ch.admin.bit.jeap.reaction.observer.configuration.ReactionObserverProperties;
 import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionRecorder;
 import ch.admin.bit.jeap.reaction.observer.header.OperationNameResolver;
 import ch.admin.bit.jeap.reaction.observer.header.ReactionObserverHeaderAutoConfiguration;
@@ -9,6 +10,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.core.Ordered;
@@ -48,10 +50,11 @@ public class ReactionObserverHttpTriggerAutoConfiguration {
     @Bean
     ReactionObservingHandlerInterceptor jeapReactionObservingHandlerInterceptor(
             ObjectProvider<ReactionRecorder> reactionRecorder, ObjectProvider<OperationNameResolver> operationNameResolver,
-            ReactionObserverHttpProperties properties, Environment environment) {
+            ReactionObserverHttpProperties properties, Environment environment, ApplicationContext applicationContext) {
         OperationNameResolver resolver = operationNameResolver
                 .getIfAvailable(() -> OperationNameResolver.fromEnvironment(environment));
-        HttpTriggerComponentName.warnIfDifferentFromProvider(resolver.provider(), environment);
+        HttpTriggerComponentName.warnIfDifferentFromProvider(resolver.provider(), environment,
+                ReactionObserverProperties.of(environment).reportingTransport(applicationContext.getClassLoader()));
         return new ReactionObservingHandlerInterceptor(new LazyReactionRecorder(reactionRecorder), resolver,
                 properties.getLogInterval());
     }

@@ -65,9 +65,11 @@ On a schedule, the `ReactionReportingScheduler` of the core drains the counters 
 elapsed interval over to the reporter of the [transport](reporting-transport.md) the instance reports by (the
 interval is `observed-event-rate-seconds`, default 300s). With the transport `kafka`, the reporter publishes a
 single `ReactionsObservedEvent` to the `reactions-observed-topic` with the per-reaction counts for the
-timeframe. If no reactions were observed in a timeframe, no event is sent. A final interval is also reported
-on graceful shutdown. Intervals
-of seconds only make sense in tests and demos: in operation, choose minutes. The publication of the counts
+timeframe. If the clock moves back, intervals end no earlier than their start. When an interval starts and ends
+in the same second, the Kafka event includes an extra UUID in its idempotence id so that successive counts are
+not mistaken for duplicates. If no reactions were observed in a timeframe, no event is sent. A final interval is
+also reported on graceful shutdown. Intervals of seconds only make sense in tests and demos: in operation,
+choose minutes. The publication of the counts
 cannot be switched off.
 
 ## Reidentification

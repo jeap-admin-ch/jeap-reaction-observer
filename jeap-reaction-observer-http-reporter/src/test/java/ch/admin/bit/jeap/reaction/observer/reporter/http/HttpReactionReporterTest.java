@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.reaction.observer.reporter.http;
 
+import ch.admin.bit.jeap.reaction.observer.core.domain.ReactionObserverService;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Observation;
 import ch.admin.bit.jeap.reaction.observer.core.domain.model.Reaction;
 import ch.admin.bit.jeap.reaction.observer.core.domain.reporting.ObservedInterval;
@@ -9,6 +10,7 @@ import ch.admin.bit.jeap.reaction.observer.reporter.http.HttpReporterMetrics.Dis
 import ch.admin.bit.jeap.reaction.observer.reporter.http.ReporterTestDoubles.RecordingMetrics;
 import ch.admin.bit.jeap.reaction.observer.reporter.http.ReporterTestDoubles.StubAccessTokens;
 import ch.admin.bit.jeap.reaction.observer.reporter.http.ReporterTestDoubles.StubSender;
+import ch.admin.bit.jeap.reaction.observer.spring.ReactionReportingScheduler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -371,11 +373,49 @@ class HttpReactionReporterTest {
     }
 
     @Test
+    void stopBeforeDestroy_theLastIntervalGetsOneBoundedAttemptEvenIfItFails() {
+        ReactionObserverService service = new ReactionObserverService(reporter, Runnable::run);
+        ReactionReportingScheduler scheduler = new ReactionReportingScheduler(service, reporter, INTERVAL, executor);
+        scheduler.start();
+        service.reactionObserved(A);
+        sender.respond(500);
+
+        scheduler.stop();
+        executor.elapse(Duration.ofSeconds(1));
+        executor.runDue();
+        assertThat(sender.sent).singleElement().satisfies(sent ->
+                assertThat(sent.timeout()).isEqualTo(SHUTDOWN_TIMEOUT.minusSeconds(1)));
+        executor.advance(Duration.ofSeconds(2));
+        scheduler.destroy();
+
+        assertThat(sender.sent).hasSize(1);
+        assertThat(metrics.count(DiscardReason.SHUTDOWN)).isEqualTo(1);
+        assertThat(sender.closedAfter).isEqualTo(1);
+    }
+
+    @Test
+    void restart_keepsConfirmationsAndRetryAfterFromTheLastInterval() {
+        reporter.lastIntervalClosed(interval(count(A, 1)));
+        executor.runDue();
+        sender.respond(503, "60");
+        reporter.lastIntervalClosed(interval(count(B, 1)));
+        executor.runDue();
+
+        closeInterval(count(A, 2), count(B, 2));
+        assertThat(sender.sent).hasSize(2);
+        executor.advance(Duration.ofSeconds(60));
+
+        assertThat(sender.sent).hasSize(3);
+        assertThat(entriesById(sender.last()).get(A.id()).has("definition")).isFalse();
+        assertThat(entriesById(sender.last()).get(B.id()).has("definition")).isTrue();
+    }
+
+    @Test
     void shutdown_sendsTheLastIntervalOnceWithoutRepetition() {
         sender.respond(500).respond(500);
         closeInterval(count(A, 3));
 
-        reporter.intervalClosed(interval(count(B, 1)));
+        reporter.lastIntervalClosed(interval(count(B, 1)));
         reporter.shutdown();
 
         assertThat(sender.sent).hasSize(2);
@@ -601,6 +641,25 @@ class HttpReactionReporterTest {
 
         assertThat(sender.sent).hasSize(1);
         assertThat(metrics.count(AttemptResult.SUCCESS)).isEqualTo(1);
+    }
+
+    @Test
+    void identificationsWhileBusy_queueOneTaskAndOnlyTheFirstTimesThatFit() {
+        int scheduled = executor.pendingTaskCount();
+        reporter.onReactionIdentified(A, T0);
+        executor.elapse(Duration.ofSeconds(1));
+        reporter.onReactionIdentified(A, T0);
+        IntStream.range(1, HttpReactionReporter.MAX_REPORTED_DEFINITIONS).forEach(i ->
+                reporter.onReactionIdentified(new Reaction(Observation.ofEvent("Event" + i, "topic"), null), T0));
+        reporter.onReactionIdentified(B, T0);
+
+        assertThat(executor.pendingTaskCount()).isEqualTo(scheduled + 1);
+        closeInterval(count(A, 1), count(B, 1));
+
+        Map<String, JsonNode> entries = entriesById(sender.last());
+        assertThat(entries.get(A.id()).get("definition").get("identifiedAt").asString()).isEqualTo(T0.toString());
+        assertThat(entries.get(B.id()).get("definition").has("identifiedAt")).isFalse();
+        assertThat(entries.get(B.id()).get("count").asInt()).isEqualTo(1);
     }
 
     @Test

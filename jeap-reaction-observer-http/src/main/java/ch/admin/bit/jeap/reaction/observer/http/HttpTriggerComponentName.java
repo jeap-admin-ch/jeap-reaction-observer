@@ -1,5 +1,7 @@
 package ch.admin.bit.jeap.reaction.observer.http;
 
+import ch.admin.bit.jeap.reaction.observer.configuration.ReactionObserverProperties;
+import ch.admin.bit.jeap.reaction.observer.configuration.ReportingTransport;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -8,8 +10,8 @@ import org.springframework.core.env.Environment;
 
 /**
  * An incoming HTTP request is named after the provider of the header module: jeap.rest.tracing.application-name,
- * or else spring.application.name. The reactions of the service are reported for the component named by
- * jeap.messaging.kafka.service-name. If the two differ, the operations of the service carry another name in the
+ * or else spring.application.name. The reporting transport determines the component name.
+ * If the two differ, the operations of the service carry another name in the
  * reaction graph than the component they belong to. Nothing breaks, but the graph is harder to read - the
  * service is told at its start.
  * <p>
@@ -19,7 +21,7 @@ import org.springframework.core.env.Environment;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class HttpTriggerComponentName {
 
-    static final String COMPONENT_NAME_PROPERTY = "jeap.messaging.kafka.service-name";
+    private static final String KAFKA_COMPONENT_NAME_PROPERTY = "jeap.messaging.kafka.service-name";
 
     /**
      * Logs a warning if both names are set and differ. Without one of them there is nothing to compare: without
@@ -27,8 +29,11 @@ final class HttpTriggerComponentName {
      *
      * @return whether the warning was logged
      */
-    static boolean warnIfDifferentFromProvider(String provider, Environment environment) {
-        String componentName = Binder.get(environment).bind(COMPONENT_NAME_PROPERTY, String.class).orElse("");
+    static boolean warnIfDifferentFromProvider(String provider, Environment environment, ReportingTransport transport) {
+        boolean http = transport == ReportingTransport.HTTP;
+        String property = http ? ReactionObserverProperties.APPLICATION_NAME_PROPERTY : KAFKA_COMPONENT_NAME_PROPERTY;
+        String componentName = http ? ReactionObserverProperties.httpComponentName(environment).orElse("")
+                : Binder.get(environment).bind(property, String.class).orElse("");
         if (provider == null || provider.isBlank() || componentName.isBlank() || provider.equals(componentName)) {
             return false;
         }
@@ -36,7 +41,7 @@ final class HttpTriggerComponentName {
                 "(jeap.rest.tracing.application-name, or else spring.application.name), but its reactions are " +
                 "reported for the component '{}' ({}). In the reaction graph the operations of the service carry " +
                 "another name than the component they belong to. Set both to the same name.",
-                provider, componentName, COMPONENT_NAME_PROPERTY);
+                provider, componentName, property);
         return true;
     }
 }

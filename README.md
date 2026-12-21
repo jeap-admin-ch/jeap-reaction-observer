@@ -24,10 +24,10 @@ Start with [Getting started](docs/getting-started.md), then follow the links bel
 | How it works (triggers, actions, reactions, observed events, reidentification, limits, metrics) | [docs/how-it-works.md](docs/how-it-works.md) |
 | Configuration reference (`jeap.reaction.observer.*`)        | [docs/configuration.md](docs/configuration.md)             |
 | Reporting transport (Kafka or HTTP, how it is chosen, component per transport) | [docs/reporting-transport.md](docs/reporting-transport.md) |
-| Reporting by HTTP (configuration, reaction reports, repetitions, delivery, metrics) | [docs/http-reporting.md](docs/http-reporting.md) |
+| Reporting by HTTP (configuration, reaction reports, repetitions, delivery, shutdown, metrics) | [docs/http-reporting.md](docs/http-reporting.md) |
 | System behaviour documentation (the bigger picture)         | [docs/system-behaviour-documentation.md](docs/system-behaviour-documentation.md) |
 | HTTP requests as actions (reaction model version 2, fine and coarse actions, failed calls, metrics) | [docs/http-requests.md](docs/http-requests.md) |
-| HTTP requests as triggers (reaction model version 2, which requests are observed, when a request counts) | [docs/http-triggers.md](docs/http-triggers.md) |
+| HTTP requests as triggers (reaction model version 2, when a request counts, provider and component names) | [docs/http-triggers.md](docs/http-triggers.md) |
 | Response header (`JEAP-REACTION-OBSERVATION`, operation naming and mapping versions, delivered to every service by the jEAP parent) | [docs/response-header.md](docs/response-header.md) |
 
 ## Modules

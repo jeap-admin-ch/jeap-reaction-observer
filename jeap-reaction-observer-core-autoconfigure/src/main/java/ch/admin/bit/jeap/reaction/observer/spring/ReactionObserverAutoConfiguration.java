@@ -45,11 +45,13 @@ public class ReactionObserverAutoConfiguration {
                                                     ObjectProvider<ReactionIdentifiedListener> listeners,
                                                     Environment environment, ApplicationContext applicationContext,
                                                     ObjectProvider<ReactionObserverMetrics> metrics) {
-        ReactionReporter reporter = reporter(reporters, environment, applicationContext.getClassLoader());
+        ReactionObserverProperties properties = ReactionObserverProperties.of(environment);
+        properties.reactionModel(); // Validate also when neither a reporter nor HTTP observation is present.
+        ReactionReporter reporter = reporter(reporters, properties, applicationContext.getClassLoader());
         ReactionIdentifiedListener listener = listeners.getIfAvailable(() -> reporter);
         ReactionObserverMetrics reactionObserverMetrics = metrics.getIfAvailable(() -> ReactionObserverMetrics.NONE);
         ReactionObserverService reactionObserverService = new ReactionObserverService(listener,
-                ReactionObserverProperties.of(environment).validReidentificationPeriod(), Clock.systemUTC(),
+                properties.validReidentificationPeriod(), Clock.systemUTC(),
                 reactionObserverMetrics);
         reactionObserverMetrics.identifiedReactions(reactionObserverService::identifiedReactionCount);
         return reactionObserverService;
@@ -64,14 +66,15 @@ public class ReactionObserverAutoConfiguration {
     ReactionReportingScheduler reactionReportingScheduler(ReactionObserverService reactionObserverService,
                                                           ObjectProvider<ReactionReporter> reporters,
                                                           Environment environment, ApplicationContext applicationContext) {
-        ReactionReporter reporter = reporter(reporters, environment, applicationContext.getClassLoader());
+        ReactionObserverProperties properties = ReactionObserverProperties.of(environment);
+        ReactionReporter reporter = reporter(reporters, properties, applicationContext.getClassLoader());
         if (reporter == ReactionReporter.NONE) {
             log.info("The Reaction Observer reports no reactions: the service does not use jEAP Messaging, and the " +
                     "reporter of the transport http (jeap-reaction-observer-http-reporter) is not on the classpath. " +
                     "Reactions are observed and counted, but not reported.");
         }
         return new ReactionReportingScheduler(reactionObserverService, reporter,
-                ReactionObserverProperties.of(environment).validReportingInterval(), Clock.systemUTC());
+                properties.validReportingInterval(), Clock.systemUTC());
     }
 
     /**
@@ -80,9 +83,8 @@ public class ReactionObserverAutoConfiguration {
      * module jeap-reaction-observer-http-reporter)
      * @throws IllegalStateException if a transport is chosen there is no reporter for; this fails the start
      */
-    static ReactionReporter reporter(ObjectProvider<ReactionReporter> reporters, Environment environment,
+    static ReactionReporter reporter(ObjectProvider<ReactionReporter> reporters, ReactionObserverProperties properties,
                                      ClassLoader classLoader) {
-        ReactionObserverProperties properties = ReactionObserverProperties.of(environment);
         ReportingTransport transport = properties.reportingTransport(classLoader);
         ReactionReporter reporter = reporters.getIfAvailable();
         if (reporter != null) {

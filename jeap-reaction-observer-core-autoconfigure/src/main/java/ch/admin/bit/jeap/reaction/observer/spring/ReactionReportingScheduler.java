@@ -13,6 +13,7 @@ import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Consumer;
 
 /**
  * Closes the intervals of counting and hands them over to the reporter of the instance, whatever its transport:
@@ -54,6 +55,10 @@ public class ReactionReportingScheduler implements SmartLifecycle, SchedulingCon
      * interval starts where this one ends.
      */
     public synchronized void closeInterval() {
+        closeInterval(reporter::intervalClosed);
+    }
+
+    private void closeInterval(Consumer<ObservedInterval> report) {
         if (!running) {
             return;
         }
@@ -69,7 +74,7 @@ public class ReactionReportingScheduler implements SmartLifecycle, SchedulingCon
             } else {
                 log.debug("Reporting the counts from {} to {}: {}", start, end, observedInterval.countsByReactionId());
             }
-            reporter.intervalClosed(observedInterval);
+            report.accept(observedInterval);
         } catch (Exception e) {
             // Best-effort: the next interval is reported as usual
             log.warn("Reporting the counts of the reactions from {} to {} failed, they are lost", start, end, e);
@@ -92,7 +97,7 @@ public class ReactionReportingScheduler implements SmartLifecycle, SchedulingCon
     public synchronized void stop() {
         log.info("Stopping the reporting of the reactions");
         try {
-            closeInterval();
+            closeInterval(reporter::lastIntervalClosed);
         } finally {
             running = false;
         }

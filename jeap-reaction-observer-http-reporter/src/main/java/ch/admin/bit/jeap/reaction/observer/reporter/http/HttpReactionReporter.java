@@ -44,8 +44,8 @@ import java.util.random.RandomGenerator;
  * the reporter, as the event of the transport kafka does; it goes without it if its interval is closed before the
  * notification has reached the reporter.</li>
  * </ul>
- * All state is changed on the single thread of the {@link ReporterExecutor}, never on a thread that observes
- * reactions.
+ * Apart from the bounded hand-off, all state is changed on the single thread of the {@link ReporterExecutor},
+ * never on a thread that observes reactions.
  */
 @Slf4j
 final class HttpReactionReporter implements ReactionReporter {
@@ -84,7 +84,12 @@ final class HttpReactionReporter implements ReactionReporter {
      * The interval closed last that the thread of the executor has not taken yet. While a request blocks the
      * thread, a new interval replaces the waiting one, so that at most one interval waits.
      */
-    private final AtomicReference<ObservedInterval> waitingInterval = new AtomicReference<>();
+    private final AtomicReference<WaitingInterval> waitingInterval = new AtomicReference<>();
+    /** Guarded by itself. A single task takes the times, even if a request blocks across several periods. */
+    private final Map<String, Instant> waitingIdentifications = new HashMap<>();
+
+    private record WaitingInterval(ObservedInterval interval, Instant shutdownDeadline) {
+    }
 
     // The state, changed on the thread of the executor only
     private final Set<String> reportedDefinitions = new HashSet<>();
@@ -93,8 +98,6 @@ final class HttpReactionReporter implements ReactionReporter {
     private OpenInterval open;
     private Instant sendLockedUntil;
     private Cancellable pendingAttempt;
-    private Cancellable pendingReset;
-    private boolean shutDown;
     private boolean failing;
     private Instant lastWarning;
 
@@ -116,7 +119,7 @@ final class HttpReactionReporter implements ReactionReporter {
         // The first period lasts a random 50 to 100 percent of the period, so that the instances of a fleet that
         // start together do not send all definitions again at the same time
         Duration firstPeriod = randomBetween(timing.reidentificationPeriod().dividedBy(2), timing.reidentificationPeriod());
-        executor.execute(() -> pendingReset = executor.schedule(this::resetReportedDefinitions, firstPeriod));
+        executor.schedule(this::resetReportedDefinitions, firstPeriod);
     }
 
     /**
@@ -129,11 +132,27 @@ final class HttpReactionReporter implements ReactionReporter {
         if (shutdownStarted.get()) {
             return;
         }
-        Instant now = clock.instant();
+        synchronized (waitingIdentifications) {
+            if (waitingIdentifications.size() >= MAX_REPORTED_DEFINITIONS) {
+                return;
+            }
+            boolean first = waitingIdentifications.isEmpty();
+            waitingIdentifications.putIfAbsent(reaction.id(), clock.instant());
+            if (!first) {
+                return;
+            }
+        }
         try {
-            executor.execute(() -> identified(reaction.id(), now));
+            executor.execute(this::takeIdentifications);
         } catch (RejectedExecutionException e) {
             // Shutting down: the time is not needed any more
+        }
+    }
+
+    private void takeIdentifications() {
+        synchronized (waitingIdentifications) {
+            waitingIdentifications.forEach(this::identified);
+            waitingIdentifications.clear();
         }
     }
 
@@ -152,13 +171,22 @@ final class HttpReactionReporter implements ReactionReporter {
 
     @Override
     public void intervalClosed(ObservedInterval interval) {
+        submit(new WaitingInterval(interval, null));
+    }
+
+    @Override
+    public void lastIntervalClosed(ObservedInterval interval) {
+        submit(new WaitingInterval(interval, clock.instant().plus(timing.shutdownTimeout())));
+    }
+
+    private void submit(WaitingInterval interval) {
         if (shutdownStarted.get()) {
             return;
         }
-        ObservedInterval replaced = waitingInterval.getAndSet(interval);
+        WaitingInterval replaced = waitingInterval.getAndSet(interval);
         if (replaced != null) {
             // The task that takes the waiting interval is queued already, and takes this one instead
-            if (!replaced.isEmpty()) {
+            if (!replaced.interval().isEmpty()) {
                 metrics.discarded(DiscardReason.SUPERSEDED);
             }
             return;
@@ -171,9 +199,9 @@ final class HttpReactionReporter implements ReactionReporter {
     }
 
     private void closeWaitingInterval() {
-        ObservedInterval interval = waitingInterval.getAndSet(null);
-        if (interval != null) {
-            closed(interval);
+        WaitingInterval waiting = waitingInterval.getAndSet(null);
+        if (waiting != null) {
+            closed(waiting.interval(), waiting.shutdownDeadline());
         }
     }
 
@@ -196,10 +224,7 @@ final class HttpReactionReporter implements ReactionReporter {
         return "http to " + target;
     }
 
-    private void closed(ObservedInterval interval) {
-        if (shutDown) {
-            return;
-        }
+    private void closed(ObservedInterval interval, Instant shutdownDeadline) {
         discardOpen(DiscardReason.SUPERSEDED);
         if (interval.isEmpty()) {
             return;
@@ -216,6 +241,10 @@ final class HttpReactionReporter implements ReactionReporter {
             return;
         }
         open = new OpenInterval(new ArrayDeque<>(reports.reports()), interval.end().plus(timing.interval()));
+        if (shutdownDeadline != null) {
+            sendLastInterval(shutdownDeadline);
+            return;
+        }
         Instant now = clock.instant();
         if (isSendLocked(now)) {
             scheduleAttempt(Duration.between(now, sendLockedUntil), true);
@@ -230,12 +259,27 @@ final class HttpReactionReporter implements ReactionReporter {
      */
     private void scheduleAttempt(Duration delay, boolean mustFit) {
         cancelPendingAttempt();
-        pendingAttempt = executor.schedule(() -> attempt(mustFit), delay);
+        pendingAttempt = schedule(() -> attempt(mustFit), delay);
+    }
+
+    private Cancellable schedule(Runnable task, Duration delay) {
+        if (shutdownStarted.get()) {
+            return null;
+        }
+        try {
+            return executor.schedule(task, delay);
+        } catch (RejectedExecutionException e) {
+            // A request can finish just as shutdown stops the executor accepting scheduled tasks.
+            if (!shutdownStarted.get()) {
+                throw e;
+            }
+            return null;
+        }
     }
 
     private void attempt(boolean mustFit) {
         pendingAttempt = null;
-        if (open == null || shutDown) {
+        if (open == null || shutdownStarted.get()) {
             return;
         }
         Instant now = clock.instant();
@@ -288,6 +332,7 @@ final class HttpReactionReporter implements ReactionReporter {
                 Optional<Duration> retryAfter = RetryAfter.parse(response.retryAfter(), receivedAt);
                 if (retryAfter.isPresent()) {
                     lockSending(report, status, retryAfter.get(), receivedAt);
+                    scheduleAttempt(Duration.between(clock.instant(), sendLockedUntil), true);
                 } else {
                     transientFailure(report, "status " + status);
                 }
@@ -308,6 +353,17 @@ final class HttpReactionReporter implements ReactionReporter {
     }
 
     private void confirmed(ReactionReport report) {
+        markReported(report);
+        open.reports.removeFirst();
+        open.startNextReport();
+        if (open.reports.isEmpty()) {
+            open = null;
+        } else {
+            scheduleAttempt(Duration.ZERO, true);
+        }
+    }
+
+    private void markReported(ReactionReport report) {
         metrics.attempt(AttemptResult.SUCCESS);
         for (String reactionId : report.definitionIds()) {
             identifiedAt.remove(reactionId);
@@ -320,13 +376,6 @@ final class HttpReactionReporter implements ReactionReporter {
         if (failing) {
             failing = false;
             log.info("The reactions are reported to the Reaction Observer Service again");
-        }
-        open.reports.removeFirst();
-        open.startNextReport();
-        if (open.reports.isEmpty()) {
-            open = null;
-        } else {
-            scheduleAttempt(Duration.ZERO, true);
         }
     }
 
@@ -377,7 +426,6 @@ final class HttpReactionReporter implements ReactionReporter {
             deliveryFailed("The Reaction Observer Service asks to wait with the {} (status {}), no report is sent before {}",
                     report, status, sendLockedUntil);
         }
-        scheduleAttempt(Duration.between(clock.instant(), sendLockedUntil), true);
     }
 
     /**
@@ -385,11 +433,7 @@ final class HttpReactionReporter implements ReactionReporter {
      * all while the sending is locked by a Retry-After.
      */
     private void sendLastInterval(Instant deadline) {
-        shutDown = true;
         cancelPendingAttempt();
-        if (pendingReset != null) {
-            pendingReset.cancel();
-        }
         if (open == null) {
             return;
         }
@@ -440,15 +484,17 @@ final class HttpReactionReporter implements ReactionReporter {
             }
             ReportSender.Response response = sender.send(report, accessToken, min(remaining, timing.attemptTimeout()));
             if (response.status() == 204) {
-                metrics.attempt(AttemptResult.SUCCESS);
+                markReported(report);
                 return LastAttempt.CONFIRMED;
             }
             metrics.attempt(AttemptResult.FAILED);
-            if ((response.status() == 429 || response.status() == 503)
-                && RetryAfter.parse(response.retryAfter(), clock.instant()).isPresent()) {
-                log.warn("The Reaction Observer Service asks to wait with the last {} (status {}): the remaining " +
-                         "reports of the interval are not sent", report, response.status());
-                return LastAttempt.SEND_LOCKED;
+            if (response.status() == 429 || response.status() == 503) {
+                Instant receivedAt = clock.instant();
+                Optional<Duration> retryAfter = RetryAfter.parse(response.retryAfter(), receivedAt);
+                if (retryAfter.isPresent()) {
+                    lockSending(report, response.status(), retryAfter.get(), receivedAt);
+                    return LastAttempt.SEND_LOCKED;
+                }
             }
             log.warn("The Reaction Observer Service answered the last {} with the status {}", report, response.status());
             return LastAttempt.FAILED;
@@ -465,7 +511,7 @@ final class HttpReactionReporter implements ReactionReporter {
         reportedDefinitions.clear();
         // Also the times of definitions that were never confirmed, so that they cannot fill the map for good
         identifiedAt.clear();
-        pendingReset = executor.schedule(this::resetReportedDefinitions, timing.reidentificationPeriod());
+        schedule(this::resetReportedDefinitions, timing.reidentificationPeriod());
     }
 
     private void discardFirst(DiscardReason reason) {

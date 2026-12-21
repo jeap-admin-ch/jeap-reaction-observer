@@ -143,8 +143,9 @@ over to another thread.
 ### Name of the provider and name of the component
 
 A trigger is named after the provider of the header module: `jeap.rest.tracing.application-name`, or else
-`spring.application.name`. The reactions of a service are reported for the component named by
-`jeap.messaging.kafka.service-name`. If the two differ, the operations of the service carry another name in
+`spring.application.name`. The [reporting transport](reporting-transport.md#component) determines the component:
+`spring.application.name` with `http`, `jeap.messaging.kafka.service-name` with `kafka` (by default also
+`spring.application.name`). If the provider and the component differ, the operations of the service carry another name in
 the reaction graph than the component they belong to. Nothing breaks, but the graph is harder to read: the
 library logs a warning when the service starts. Set both to the same name.
 

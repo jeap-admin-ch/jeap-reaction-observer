@@ -8,6 +8,8 @@ import ch.admin.bit.jeap.reaction.observer.event.observed.Observation;
 import ch.admin.bit.jeap.reaction.observer.event.observed.ReactionsObservedEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -36,6 +38,17 @@ class ReactionsObservedEventBuilderTest {
     void build_reportsTheReactionModelVersion() {
         assertThat(builder(ReactionModel.V1).build().getPayload().getReactionModelVersion()).isEqualTo(1);
         assertThat(builder(ReactionModel.V2).build().getPayload().getReactionModelVersion()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 250})
+    void successiveIntervalsWithinOneSecond_haveDistinctIdempotenceIds(long intervalMillis) {
+        Instant boundary = FROM.plusMillis(intervalMillis);
+        ReactionsObservedEvent first = builder(ReactionModel.V1).timeframe(FROM, boundary).build();
+        ReactionsObservedEvent second = builder(ReactionModel.V1).timeframe(boundary, boundary.plusMillis(intervalMillis)).build();
+
+        assertThat(first.getIdentity().getIdempotenceId()).isNotEqualTo(second.getIdentity().getIdempotenceId());
+        assertThat(second.getIdentity().getIdempotenceId()).endsWith("test-service-" + SERVICE_INSTANCE);
     }
 
     @Test

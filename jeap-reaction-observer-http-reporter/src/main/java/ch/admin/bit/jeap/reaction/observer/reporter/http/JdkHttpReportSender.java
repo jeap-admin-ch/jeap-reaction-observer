@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.reaction.observer.reporter.http;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -40,8 +41,11 @@ final class JdkHttpReportSender implements ReportSender {
                 .header("Authorization", "Bearer " + accessToken)
                 .PUT(HttpRequest.BodyPublishers.ofByteArray(report.body()))
                 .build();
-        HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-        return new Response(response.statusCode(), response.headers().firstValue("Retry-After"));
+        // The JDK request timeout ends at the headers. Do not wait for an error body that may never finish.
+        HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        try (InputStream ignored = response.body()) {
+            return new Response(response.statusCode(), response.headers().firstValue("Retry-After"));
+        }
     }
 
     /** At once: the last attempt is over, or was interrupted at the end of the shutdown timeout. */

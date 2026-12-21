@@ -68,10 +68,11 @@ class ReactionsObservedEventBuilder extends AvroDomainEventBuilder<ReactionsObse
     }
 
     private String createIdempotenceId() {
-        return fmt(timeframe.getStart()) + "-" +
-                fmt(timeframe.getEnd()) + "-" +
-                serviceName + "-" +
-                serviceInstanceIdentifier;
+        String start = fmt(timeframe.getStart());
+        String end = fmt(timeframe.getEnd());
+        // During a clock rollback, several intervals can start and end in the same formatted second.
+        String discriminator = start.equals(end) ? UUID.randomUUID() + "-" : "";
+        return start + "-" + end + "-" + discriminator + serviceName + "-" + serviceInstanceIdentifier;
     }
 
     private String fmt(Instant instant) {

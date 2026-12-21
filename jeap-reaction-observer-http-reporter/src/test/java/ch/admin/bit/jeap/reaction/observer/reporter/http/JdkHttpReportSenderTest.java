@@ -2,6 +2,8 @@ package ch.admin.bit.jeap.reaction.observer.reporter.http;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
@@ -14,9 +16,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class JdkHttpReportSenderTest {
 
@@ -34,6 +39,7 @@ class JdkHttpReportSenderTest {
 
     @AfterEach
     void stop() {
+        sender.close();
         server.close();
     }
 
@@ -65,6 +71,34 @@ class JdkHttpReportSenderTest {
         assertThat(sender.send(REPORT, "token-1", Duration.ofSeconds(5)).status()).isEqualTo(302);
         assertThat(server.otherRequests).isEmpty();
         assertThat(server.reportRequests).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void send_stalledOrTruncatedBody_keepsStatusAndRetryAfter(boolean stall) {
+        CountDownLatch release = new CountDownLatch(1);
+        server.handleReport(REPORT_ID, exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                exchange.getResponseHeaders().set("Retry-After", "120");
+                exchange.sendResponseHeaders(503, 2);
+                exchange.getResponseBody().write(1);
+                exchange.getResponseBody().flush();
+                if (stall) {
+                    release.await(10, TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        try {
+            ReportSender.Response response = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> sender.send(REPORT, "token-1", Duration.ofSeconds(2)));
+            assertThat(response).isEqualTo(new ReportSender.Response(503, Optional.of("120")));
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test

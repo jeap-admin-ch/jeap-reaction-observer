@@ -147,7 +147,7 @@ class ReactionReportingSchedulerTest {
         failingScheduler.stop();
 
         assertThat(failingScheduler.isRunning()).isFalse();
-        verify(reporter, never()).intervalClosed(any());
+        verify(reporter, never()).lastIntervalClosed(any());
     }
 
     @Test
@@ -159,15 +159,17 @@ class ReactionReportingSchedulerTest {
         scheduler.stop();
 
         verify(reporter, never()).shutdown();
-        assertThat(reportedIntervals(1).getFirst().end()).isEqualTo(START.plusSeconds(10));
         assertThat(scheduler.isRunning()).isFalse();
         scheduler.closeInterval();
-        verify(reporter, times(1)).intervalClosed(any());
+        verify(reporter, never()).intervalClosed(any());
 
         scheduler.destroy();
 
         InOrder inOrder = inOrder(reporter);
-        inOrder.verify(reporter).intervalClosed(any());
+        ArgumentCaptor<ObservedInterval> last = ArgumentCaptor.forClass(ObservedInterval.class);
+        inOrder.verify(reporter).lastIntervalClosed(last.capture());
+        assertThat(last.getValue().end()).isEqualTo(START.plusSeconds(10));
+        assertThat(last.getValue().countsByReactionId()).containsKey(REACTION.id());
         inOrder.verify(reporter).shutdown();
     }
 
@@ -181,9 +183,9 @@ class ReactionReportingSchedulerTest {
 
         scheduler.closeInterval();
 
-        verify(reporter, times(2)).intervalClosed(any());
+        verify(reporter).lastIntervalClosed(any());
         verify(reporter, never()).shutdown();
-        assertThat(reportedIntervals(2).get(1).countsByReactionId()).containsKey(REACTION.id());
+        assertThat(reportedIntervals(1).getFirst().countsByReactionId()).containsKey(REACTION.id());
     }
 
     @Test

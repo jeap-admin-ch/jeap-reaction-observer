@@ -104,7 +104,8 @@ class ReactionObserverHttpTriggerAutoConfigurationTest {
 
     @Test
     void modelVersion2_componentNameDiffersFromTheProvider_warnsAtStart(CapturedOutput output) {
-        contextRunner.withPropertyValues(MODEL_VERSION_2, "jeap.messaging.kafka.service-name=order")
+        contextRunner.withPropertyValues(MODEL_VERSION_2, "jeap.reaction.observer.reporting.transport=kafka",
+                        "jeap.messaging.kafka.service-name=order")
                 .run(context -> {
                     assertThat(context).hasSingleBean(ReactionObservingHandlerInterceptor.class);
                     assertThat(output).contains(COMPONENT_NAME_WARNING).contains("'order-service'").contains("'order'");
@@ -113,10 +114,30 @@ class ReactionObserverHttpTriggerAutoConfigurationTest {
 
     @Test
     void modelVersion2_componentNameEqualsTheProvider_doesNotWarn(CapturedOutput output) {
-        contextRunner.withPropertyValues(MODEL_VERSION_2, "jeap.messaging.kafka.service-name=order-service")
+        contextRunner.withPropertyValues(MODEL_VERSION_2, "jeap.reaction.observer.reporting.transport=kafka",
+                        "jeap.messaging.kafka.service-name=order-service")
                 .run(context -> {
                     assertThat(context).hasSingleBean(ReactionObservingHandlerInterceptor.class);
                     assertThat(output).doesNotContain(COMPONENT_NAME_WARNING);
+                });
+    }
+
+    @Test
+    void httpTransport_ignoresKafkaServiceName(CapturedOutput output) {
+        contextRunner.withPropertyValues(MODEL_VERSION_2, "jeap.reaction.observer.reporting.transport=http",
+                        "jeap.messaging.kafka.service-name=order")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(output).doesNotContain(COMPONENT_NAME_WARNING);
+                });
+    }
+
+    @Test
+    void withoutMessaging_warnsWhenTracingNameDiffersFromApplicationName(CapturedOutput output) {
+        contextRunner.withPropertyValues(MODEL_VERSION_2, "jeap.rest.tracing.application-name=order")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(output).contains(COMPONENT_NAME_WARNING, "'order-service' (spring.application.name)", "'order'");
                 });
     }
 

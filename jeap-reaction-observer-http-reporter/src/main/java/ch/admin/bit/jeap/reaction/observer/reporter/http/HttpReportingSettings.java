@@ -58,7 +58,6 @@ record HttpReportingSettings(String system, String component, URI reportsUri, St
      */
     static HttpReportingSettings of(HttpReportingProperties properties, Environment environment) {
         String component = ReactionObserverProperties.httpComponentName(environment)
-                .map(String::strip)
                 .orElseThrow(() -> new InvalidConfigurationPropertyValueException(APPLICATION_NAME_PROPERTY, null,
                         "The transport http reports for the component named by spring.application.name, which is not set"));
         checkName(APPLICATION_NAME_PROPERTY, component);
@@ -100,6 +99,10 @@ record HttpReportingSettings(String system, String component, URI reportsUri, St
                     "The URL of the Reaction Observer Service is required with the transport http");
         }
         String scheme = url.getScheme();
+        if (url.getPort() == 0 || url.getPort() > 65535) {
+            throw new InvalidConfigurationPropertyValueException(property("url"), withoutUserInfo(url),
+                    "The port of the Reaction Observer Service has to be between 1 and 65535");
+        }
         if (!url.isAbsolute() || url.getHost() == null || url.getRawUserInfo() != null
             || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
             || url.getRawQuery() != null || url.getRawFragment() != null) {

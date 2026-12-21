@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.PriorityQueue;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * A {@link ReporterExecutor} that runs its tasks only when the test lets the time pass, on the thread of the test.
@@ -37,8 +38,7 @@ final class ManualExecutor extends Clock implements ReporterExecutor {
     @Override
     public Cancellable schedule(Runnable runnable, Duration delay) {
         if (shutDown) {
-            return () -> {
-            };
+            throw new RejectedExecutionException("Executor is shutting down");
         }
         Task task = new Task(now.plus(delay), sequence++, runnable);
         tasks.add(task);
@@ -48,8 +48,8 @@ final class ManualExecutor extends Clock implements ReporterExecutor {
     /** Runs the tasks that are due now, then drops the scheduled ones. */
     @Override
     public void shutdown(Duration timeout) {
-        runDue();
         shutDown = true;
+        runDue();
         tasks.clear();
     }
 
@@ -83,6 +83,10 @@ final class ManualExecutor extends Clock implements ReporterExecutor {
 
     boolean hasScheduledTasks() {
         return !tasks.isEmpty();
+    }
+
+    int pendingTaskCount() {
+        return tasks.size();
     }
 
     @Override

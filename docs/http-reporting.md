@@ -37,7 +37,7 @@ jeap:
 
 | Property | Default | Description |
 |---|---|---|
-| `jeap.reaction.observer.reporting.http.url` | - | URL of the Reaction Observer Service, including its context path. Required. It must not contain user info: the URL is logged at startup. An `http` URL to another host than a loopback address is warned about at startup: the reports and their access token would go unencrypted |
+| `jeap.reaction.observer.reporting.http.url` | - | URL of the Reaction Observer Service, including its context path. Required. An explicit port must be between 1 and 65535. It must not contain user info: the URL is logged at startup. An `http` URL to another host than a loopback address is warned about at startup: the reports and their access token would go unencrypted |
 | `jeap.reaction.observer.reporting.http.client-registration-id` | - | Id of the OAuth2 client registration (grant type `client_credentials`) the reports are authenticated with. Required |
 | `jeap.reaction.observer.reporting.http.system-name` | component up to its first `-` | The system the reactions are reported for, e.g. `jme` for `jme-ros-order-service`. Set it if the name of the component does not start with the name of its system |
 | `jeap.reaction.observer.reporting.http.max-body-size` | `8MB` | Largest body of a report. Must not be larger than what the Reaction Observer Service (`jeap.reaction.observer.service.ingestion.max-report-size`, `8MB`) and the ingress in front of it accept |
@@ -73,7 +73,8 @@ interval without counts is not sent.
   `reaction-identified-event` does; the Reaction Observer Service stores it for a reaction it does not know yet. If the
   time is not known, e.g. after the instance forgot its reported definitions, or because the interval was closed right
   after the identification, before the reporter learned its time, the definition is sent without it, and the
-  Reaction Observer Service stores the time it receives it.
+  Reaction Observer Service stores the time it receives it. While the reporter is busy, at most 4096 distinct
+  reaction ids wait with their first identification time. Further times are omitted, not the definitions or counts.
 - A report is at most `max-body-size` large. An interval whose entries do not fit into one report is sent as several
   reports with the same timeframe, each with its own report id. An entry that does not fit into a report on its own
   is dropped and counted as `too_large`.
@@ -96,6 +97,7 @@ counts it once.
 | `409` | Discards the report: another report with this id is stored (`unexpected_status`) |
 | Any other, e.g. `200`, `202`, a redirect, `400`, `403`, `404` | Discards the reports of the interval (`unexpected_status`); `404` indicates a Reaction Observer Service without the ingestion API |
 
+The reporter acts on the status and headers without waiting for the response body, even for an error.
 Redirects are not followed, and the HTTP client repeats nothing on its own. The rules apply as well when the
 response comes from a proxy or an ingress. Failures are logged as a warning at most once a minute, and the recovery
 once.
@@ -108,9 +110,10 @@ The transport `http` delivers less reliably than Kafka, deliberately: the report
   (`superseded`). So is an interval that is closed while a request is still running and is replaced by the next
   one before the reporter takes it: at most one closed interval waits. During an outage of the Reaction Observer
   Service, the memory does not grow, and the intervals of the outage are not sent afterwards.
-- At shutdown, the interval closed last is sent once, without repetition, within `shutdown-timeout`; not at all while
+- When the scheduler stops, the interval closed last is sent once, without repetition, within `shutdown-timeout`; not at all while
   a `Retry-After` is in effect (`shutdown`). A `429` or `503` with `Retry-After` to one of its reports stops the
-  sending of the remaining ones. If the process is killed, the counts of the current interval are lost.
+  sending of the remaining ones. Destroying the context does not send the interval again. If the process is killed,
+  the counts of the current interval are lost.
 - After a timeout it is unknown whether the Reaction Observer Service stored the report: a discarded report is one that
   is not confirmed, not necessarily one that is lost.
 

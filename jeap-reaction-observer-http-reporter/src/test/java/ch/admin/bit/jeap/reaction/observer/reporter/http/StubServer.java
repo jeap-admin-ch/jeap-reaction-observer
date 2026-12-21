@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.reaction.observer.reporter.http;
 
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
@@ -8,6 +9,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
@@ -64,6 +66,10 @@ final class StubServer implements AutoCloseable {
 
     String baseUrl() {
         return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    void handleReport(UUID reportId, HttpHandler handler) {
+        server.createContext(REPORTS_PATH + reportId, handler);
     }
 
     @Override
