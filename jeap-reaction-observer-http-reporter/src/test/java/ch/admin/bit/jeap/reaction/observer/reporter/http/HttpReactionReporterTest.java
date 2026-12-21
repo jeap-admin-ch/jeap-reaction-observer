@@ -492,6 +492,61 @@ class HttpReactionReporterTest {
         assertThat(metrics.count(DiscardReason.SUPERSEDED)).isGreaterThanOrEqualTo(1);
     }
 
+    /** The thread is blocked by a request while intervals are closed: they do not pile up, the last one replaces them. */
+    @Test
+    void intervalsClosedWhileTheThreadIsBusy_onlyTheLastOneWaits() {
+        reporter.intervalClosed(interval(count(A, 1)));
+        reporter.intervalClosed(interval(count(A, 2)));
+        reporter.intervalClosed(interval());
+        reporter.intervalClosed(interval(count(B, 3)));
+
+        executor.runDue();
+
+        assertThat(sender.sent).hasSize(1);
+        assertThat(entriesById(sender.last())).containsOnlyKeys(B.id());
+        assertThat(metrics.count(DiscardReason.SUPERSEDED)).describedAs("the empty interval discards nothing").isEqualTo(2);
+
+        executor.advance(INTERVAL);
+        closeInterval(count(A, 4));
+
+        assertThat(sender.sent).describedAs("a new interval is taken again").hasSize(2);
+        assertThat(entriesById(sender.last())).containsOnlyKeys(A.id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 503})
+    void shutdown_retryAfterForAPartOfTheInterval_theRemainingPartsAreNotSent(int status) {
+        reporter = reporter(1200);
+        ReactionCount[] counts = IntStream.range(0, 10)
+                .mapToObj(i -> count(new Reaction(Observation.ofEvent("JmeEvent" + i, "jme-topic-" + i), null), i + 1))
+                .toArray(ReactionCount[]::new);
+        reporter.intervalClosed(interval(counts));
+        sender.respond(status, "60");
+
+        reporter.shutdown();
+
+        assertThat(sender.sent).hasSize(1);
+        assertThat(metrics.count(DiscardReason.SHUTDOWN)).describedAs("every report of the split interval")
+                .isGreaterThan(1);
+        assertThat(metrics.count(AttemptResult.FAILED)).isEqualTo(1);
+    }
+
+    @Test
+    void shutdown_failureWithoutRetryAfter_theRemainingPartsAreSent() {
+        reporter = reporter(1200);
+        ReactionCount[] counts = IntStream.range(0, 10)
+                .mapToObj(i -> count(new Reaction(Observation.ofEvent("JmeEvent" + i, "jme-topic-" + i), null), i + 1))
+                .toArray(ReactionCount[]::new);
+        reporter.intervalClosed(interval(counts));
+        sender.respond(503);
+
+        reporter.shutdown();
+
+        assertThat(sender.sent).hasSizeGreaterThan(1);
+        assertThat(metrics.count(DiscardReason.SHUTDOWN)).isEqualTo(1);
+        assertThat(metrics.count(AttemptResult.SUCCESS)).isEqualTo(sender.sent.size() - 1);
+    }
+
     @Test
     void intervalClosedAfterShutdown_isIgnored() {
         reporter.shutdown();

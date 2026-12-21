@@ -37,7 +37,7 @@ jeap:
 
 | Property | Default | Description |
 |---|---|---|
-| `jeap.reaction.observer.reporting.http.url` | - | URL of the Reaction Observer Service, including its context path. Required. An `http` URL to another host than a loopback address is warned about at startup: the reports and their access token would go unencrypted |
+| `jeap.reaction.observer.reporting.http.url` | - | URL of the Reaction Observer Service, including its context path. Required. It must not contain user info: the URL is logged at startup. An `http` URL to another host than a loopback address is warned about at startup: the reports and their access token would go unencrypted |
 | `jeap.reaction.observer.reporting.http.client-registration-id` | - | Id of the OAuth2 client registration (grant type `client_credentials`) the reports are authenticated with. Required |
 | `jeap.reaction.observer.reporting.http.system-name` | component up to its first `-` | The system the reactions are reported for, e.g. `jme` for `jme-ros-order-service`. Set it if the name of the component does not start with the name of its system |
 | `jeap.reaction.observer.reporting.http.max-body-size` | `8MB` | Largest body of a report. Must not be larger than what the Reaction Observer Service (`jeap.reaction.observer.service.ingestion.max-report-size`, `8MB`) and the ingress in front of it accept |
@@ -105,10 +105,12 @@ once.
 The transport `http` delivers less reliably than Kafka, deliberately: the reporter keeps one interval at most.
 
 - When an interval is closed while the reports of the one before are not confirmed yet, those are discarded
-  (`superseded`). During an outage of the Reaction Observer Service, the memory does not grow, and the intervals of
-  the outage are not sent afterwards.
+  (`superseded`). So is an interval that is closed while a request is still running and is replaced by the next
+  one before the reporter takes it: at most one closed interval waits. During an outage of the Reaction Observer
+  Service, the memory does not grow, and the intervals of the outage are not sent afterwards.
 - At shutdown, the interval closed last is sent once, without repetition, within `shutdown-timeout`; not at all while
-  a `Retry-After` is in effect (`shutdown`). If the process is killed, the counts of the current interval are lost.
+  a `Retry-After` is in effect (`shutdown`). A `429` or `503` with `Retry-After` to one of its reports stops the
+  sending of the remaining ones. If the process is killed, the counts of the current interval are lost.
 - After a timeout it is unknown whether the Reaction Observer Service stored the report: a discarded report is one that
   is not confirmed, not necessarily one that is lost.
 

@@ -5,6 +5,7 @@ import org.springframework.boot.context.properties.source.InvalidConfigurationPr
 import org.springframework.core.env.Environment;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
@@ -102,7 +103,7 @@ record HttpReportingSettings(String system, String component, URI reportsUri, St
         if (!url.isAbsolute() || url.getHost() == null || url.getRawUserInfo() != null
             || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
             || url.getRawQuery() != null || url.getRawFragment() != null) {
-            throw new InvalidConfigurationPropertyValueException(property("url"), url,
+            throw new InvalidConfigurationPropertyValueException(property("url"), withoutUserInfo(url),
                     "The URL of the Reaction Observer Service has to be an absolute http or https URL without user info, " +
                     "query and fragment");
         }
@@ -111,6 +112,22 @@ record HttpReportingSettings(String system, String component, URI reportsUri, St
             base = base.substring(0, base.length() - 1);
         }
         return URI.create(base + REACTION_REPORTS_PATH);
+    }
+
+    /**
+     * The URL as it may be shown in the failure of the start: the user info could hold a password, which must not
+     * end up in the log.
+     */
+    static String withoutUserInfo(URI url) {
+        if (url.getRawUserInfo() == null) {
+            return url.toString();
+        }
+        try {
+            return new URI(url.getScheme(), null, url.getHost(), url.getPort(), url.getPath(), url.getQuery(),
+                    url.getFragment()).toString();
+        } catch (URISyntaxException e) {
+            return "(not shown: the URL has user info)";
+        }
     }
 
     private static String clientRegistrationId(String id) {

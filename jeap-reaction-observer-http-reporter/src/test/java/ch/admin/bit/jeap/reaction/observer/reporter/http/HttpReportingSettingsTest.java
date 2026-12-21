@@ -102,6 +102,28 @@ class HttpReportingSettingsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"https://user:secret@ros.example.ch/ros", "https://user:secret@ros.example.ch/ros?x=1",
+            "//user:secret@ros.example.ch/ros", "ftp://user:secret@ros.example.ch"})
+    void urlWithUserInfo_failsTheStartWithoutShowingIt(String url) {
+        properties.setUrl(URI.create(url));
+
+        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment))
+                .isInstanceOfSatisfying(InvalidConfigurationPropertyValueException.class, e -> {
+                    assertThat(e.getName()).isEqualTo("jeap.reaction.observer.reporting.http.url");
+                    assertThat(e.getMessage()).doesNotContain("secret").doesNotContain("user:").contains("ros.example.ch");
+                    assertThat(String.valueOf(e.getValue())).doesNotContain("secret");
+                });
+    }
+
+    @Test
+    void withoutUserInfo_aUrlWithoutUserInfoIsShownAsItIs() {
+        assertThat(HttpReportingSettings.withoutUserInfo(URI.create("https://ros.example.ch:8443/ros?x=1")))
+                .isEqualTo("https://ros.example.ch:8443/ros?x=1");
+        assertThat(HttpReportingSettings.withoutUserInfo(URI.create("https://user:secret@ros.example.ch:8443/ros")))
+                .isEqualTo("https://ros.example.ch:8443/ros");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"https://ros.example.ch", "http://localhost:8080", "http://LOCALHOST", "http://ros.localhost",
             "http://127.0.0.1:8080", "http://127.1.2.3", "http://[::1]:8080"})
     void encryptedOrToALoopbackAddress_notInClearText(String url) {

@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.random.RandomGenerator;
 
 /**
@@ -30,7 +31,8 @@ import java.util.random.RandomGenerator;
  * It is a small state machine with bounded memory:
  * <ul>
  * <li>At most one open interval, i.e. one that is not confirmed yet, and one request at a time. A new interval
- * replaces the open one: the reports of the open one are discarded, older intervals are never caught up with.</li>
+ * replaces the open one: the reports of the open one are discarded, older intervals are never caught up with. While
+ * a request blocks the thread, at most one closed interval waits for it, the one closed last.</li>
  * <li>The reports of an interval are created once, when it is closed, and sent unchanged with the same report id on
  * every repetition. An interval that does not fit into one report is sent as several reports.</li>
  * <li>Only 204 is success. A report is repeated after a transient failure only if a whole attempt fits before the
@@ -78,6 +80,11 @@ final class HttpReactionReporter implements ReactionReporter {
     private final Timing timing;
     private final String target;
     private final AtomicBoolean shutdownStarted = new AtomicBoolean();
+    /**
+     * The interval closed last that the thread of the executor has not taken yet. While a request blocks the
+     * thread, a new interval replaces the waiting one, so that at most one interval waits.
+     */
+    private final AtomicReference<ObservedInterval> waitingInterval = new AtomicReference<>();
 
     // The state, changed on the thread of the executor only
     private final Set<String> reportedDefinitions = new HashSet<>();
@@ -148,10 +155,25 @@ final class HttpReactionReporter implements ReactionReporter {
         if (shutdownStarted.get()) {
             return;
         }
+        ObservedInterval replaced = waitingInterval.getAndSet(interval);
+        if (replaced != null) {
+            // The task that takes the waiting interval is queued already, and takes this one instead
+            if (!replaced.isEmpty()) {
+                metrics.discarded(DiscardReason.SUPERSEDED);
+            }
+            return;
+        }
         try {
-            executor.execute(() -> closed(interval));
+            executor.execute(this::closeWaitingInterval);
         } catch (RejectedExecutionException e) {
             // Shutting down: the interval is not reported any more
+        }
+    }
+
+    private void closeWaitingInterval() {
+        ObservedInterval interval = waitingInterval.getAndSet(null);
+        if (interval != null) {
+            closed(interval);
         }
     }
 
@@ -381,8 +403,12 @@ final class HttpReactionReporter implements ReactionReporter {
                 break;
             }
             ReactionReport report = open.reports.removeFirst();
-            if (!lastAttempt(report, deadline)) {
+            LastAttempt result = lastAttempt(report, deadline);
+            if (result != LastAttempt.CONFIRMED) {
                 metrics.discarded(DiscardReason.SHUTDOWN);
+            }
+            if (result == LastAttempt.SEND_LOCKED) {
+                break;
             }
         }
         discardOpen(DiscardReason.SHUTDOWN);
@@ -396,31 +422,43 @@ final class HttpReactionReporter implements ReactionReporter {
         }
     }
 
-    /**
-     * @return whether the report is confirmed
-     */
-    private boolean lastAttempt(ReactionReport report, Instant deadline) {
+    private enum LastAttempt {
+        CONFIRMED,
+        FAILED,
+        /** Answered with 429 or 503 and a Retry-After: the remaining reports are not sent either. */
+        SEND_LOCKED
+    }
+
+    private LastAttempt lastAttempt(ReactionReport report, Instant deadline) {
         try {
             String accessToken = accessTokens.accessToken();
             Duration remaining = Duration.between(clock.instant(), deadline);
             if (remaining.isNegative() || remaining.isZero()) {
                 log.warn("Sending the last {} to the Reaction Observer Service timed out while fetching an access token", report);
                 metrics.attempt(AttemptResult.FAILED);
-                return false;
+                return LastAttempt.FAILED;
             }
             ReportSender.Response response = sender.send(report, accessToken, min(remaining, timing.attemptTimeout()));
             if (response.status() == 204) {
                 metrics.attempt(AttemptResult.SUCCESS);
-                return true;
+                return LastAttempt.CONFIRMED;
+            }
+            metrics.attempt(AttemptResult.FAILED);
+            if ((response.status() == 429 || response.status() == 503)
+                && RetryAfter.parse(response.retryAfter(), clock.instant()).isPresent()) {
+                log.warn("The Reaction Observer Service asks to wait with the last {} (status {}): the remaining " +
+                         "reports of the interval are not sent", report, response.status());
+                return LastAttempt.SEND_LOCKED;
             }
             log.warn("The Reaction Observer Service answered the last {} with the status {}", report, response.status());
+            return LastAttempt.FAILED;
         } catch (IOException | RuntimeException e) {
             log.warn("Sending the last {} to the Reaction Observer Service failed: {}", report, e.toString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
         metrics.attempt(AttemptResult.FAILED);
-        return false;
+        return LastAttempt.FAILED;
     }
 
     private void resetReportedDefinitions() {
