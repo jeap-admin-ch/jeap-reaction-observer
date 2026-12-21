@@ -3,9 +3,6 @@ package ch.admin.bit.jeap.reaction.observer.reporter.http;
 import ch.admin.bit.jeap.reaction.observer.configuration.ReactionObserverProperties;
 import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.core.env.Environment;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -17,13 +14,13 @@ import java.util.Locale;
  * report is checked here, at the start of the service: an envelope it rejects would make it reject every report of
  * the instance, and nothing would be reported for as long as the instance runs.
  *
- * @param system             the system of the envelope of the reports
- * @param component          the component of the envelope of the reports
- * @param reportsUri         the collection of the reports in the ingestion API, without a trailing slash
- * @param clientRegistration the client registration the reports are authenticated with
- * @param maxBodySize        the largest body of a report, in bytes
+ * @param system               the system of the envelope of the reports
+ * @param component            the component of the envelope of the reports
+ * @param reportsUri           the collection of the reports in the ingestion API, without a trailing slash
+ * @param clientRegistrationId the id of the OAuth2 client registration the reports are authenticated with
+ * @param maxBodySize          the largest body of a report, in bytes
  */
-record HttpReportingSettings(String system, String component, URI reportsUri, ClientRegistration clientRegistration,
+record HttpReportingSettings(String system, String component, URI reportsUri, String clientRegistrationId,
                              int maxBodySize, Duration attemptTimeout, Duration connectTimeout,
                              Duration shutdownTimeout) {
 
@@ -55,13 +52,12 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
     private static final String APPLICATION_NAME_PROPERTY = ReactionObserverProperties.APPLICATION_NAME_PROPERTY;
 
     /**
-     * @param clientRegistrations null if the service has no OAuth2 client registrations
      * @throws InvalidConfigurationPropertyValueException if a setting is missing or invalid; this fails the start
      *                                                    of the service
      */
-    static HttpReportingSettings of(HttpReportingProperties properties, Environment environment,
-                                    ClientRegistrationRepository clientRegistrations) {
+    static HttpReportingSettings of(HttpReportingProperties properties, Environment environment) {
         String component = ReactionObserverProperties.httpComponentName(environment)
+                .map(String::strip)
                 .orElseThrow(() -> new InvalidConfigurationPropertyValueException(APPLICATION_NAME_PROPERTY, null,
                         "The transport http reports for the component named by spring.application.name, which is not set"));
         checkName(APPLICATION_NAME_PROPERTY, component);
@@ -73,7 +69,7 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
         String system = systemName(properties.getSystemName(), component);
         checkName(property("system-name"), system);
         return new HttpReportingSettings(system, component, reportsUri(properties.getUrl()),
-                clientRegistration(properties.getClientRegistrationId(), clientRegistrations),
+                clientRegistrationId(properties.getClientRegistrationId()),
                 maxBodySize(properties), positive("attempt-timeout", properties.getAttemptTimeout()),
                 positive("connect-timeout", properties.getConnectTimeout()),
                 positive("shutdown-timeout", properties.getShutdownTimeout()));
@@ -103,11 +99,12 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
                     "The URL of the Reaction Observer Service is required with the transport http");
         }
         String scheme = url.getScheme();
-        if (!url.isAbsolute() || url.getHost() == null || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
+        if (!url.isAbsolute() || url.getHost() == null || url.getRawUserInfo() != null
+            || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
             || url.getRawQuery() != null || url.getRawFragment() != null) {
             throw new InvalidConfigurationPropertyValueException(property("url"), url,
-                    "The URL of the Reaction Observer Service has to be an absolute http or https URL without query " +
-                    "and fragment");
+                    "The URL of the Reaction Observer Service has to be an absolute http or https URL without user info, " +
+                    "query and fragment");
         }
         String base = url.toString();
         while (base.endsWith("/")) {
@@ -116,36 +113,27 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
         return URI.create(base + REACTION_REPORTS_PATH);
     }
 
-    private static ClientRegistration clientRegistration(String id, ClientRegistrationRepository clientRegistrations) {
+    private static String clientRegistrationId(String id) {
         if (id == null || id.isBlank()) {
             throw new InvalidConfigurationPropertyValueException(property("client-registration-id"), id,
                     "The OAuth2 client registration the reports are authenticated with is required with the transport http");
         }
-        if (clientRegistrations == null) {
-            throw new InvalidConfigurationPropertyValueException(property("client-registration-id"), id,
-                    "The service has no OAuth2 client registrations: add the OAuth2 client of Spring Boot, e.g. with " +
-                    "jeap-spring-boot-security-client-starter, and configure the registration in " +
-                    "spring.security.oauth2.client.registration." + id);
-        }
-        ClientRegistration registration = clientRegistrations.findByRegistrationId(id);
-        if (registration == null) {
-            throw new InvalidConfigurationPropertyValueException(property("client-registration-id"), id,
-                    "There is no OAuth2 client registration with this id: configure it in " +
-                    "spring.security.oauth2.client.registration." + id);
-        }
-        if (!AuthorizationGrantType.CLIENT_CREDENTIALS.equals(registration.getAuthorizationGrantType())) {
-            throw new InvalidConfigurationPropertyValueException(property("client-registration-id"), id,
-                    "The OAuth2 client registration has to use the grant type client_credentials, but uses " +
-                    registration.getAuthorizationGrantType().getValue());
-        }
-        return registration;
+        return id;
+    }
+
+    static InvalidConfigurationPropertyValueException noOAuth2ClientRegistrations(String id) {
+        return new InvalidConfigurationPropertyValueException(property("client-registration-id"), id,
+                "The service has no OAuth2 client registrations: add the OAuth2 client of Spring Boot, e.g. with " +
+                "jeap-spring-boot-security-client-starter, and configure the registration in " +
+                "spring.security.oauth2.client.registration." + id);
     }
 
     private static int maxBodySize(HttpReportingProperties properties) {
         long bytes = properties.getMaxBodySize() == null ? -1 : properties.getMaxBodySize().toBytes();
         if (bytes < MIN_BODY_SIZE || bytes > Integer.MAX_VALUE) {
             throw new InvalidConfigurationPropertyValueException(property("max-body-size"), properties.getMaxBodySize(),
-                    "The largest body of a report has to be at least " + MIN_BODY_SIZE / 1024 + "KB");
+                    "The largest body of a report has to be at least " + MIN_BODY_SIZE / 1024 + "KB and at most " +
+                    Integer.MAX_VALUE + " bytes");
         }
         return (int) bytes;
     }
@@ -157,7 +145,7 @@ record HttpReportingSettings(String system, String component, URI reportsUri, Cl
         return duration;
     }
 
-    private static String property(String name) {
+    static String property(String name) {
         return HttpReportingProperties.PREFIX + "." + name;
     }
 

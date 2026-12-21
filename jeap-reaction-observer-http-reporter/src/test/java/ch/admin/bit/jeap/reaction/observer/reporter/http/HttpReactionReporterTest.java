@@ -418,6 +418,102 @@ class HttpReactionReporterTest {
     }
 
     @Test
+    void shutdown_executorTimesOutBeforeShutdownTaskRuns_stillClosesTheClients() {
+        ReporterExecutor timingOutExecutor = new ReporterExecutor() {
+            @Override
+            public void execute(Runnable task) {
+                // Simulates a stuck attempt occupying the single thread so queued tasks never run before shutdownNow
+            }
+
+            @Override
+            public Cancellable schedule(Runnable task, Duration delay) {
+                return () -> {
+                };
+            }
+
+            @Override
+            public void shutdown(Duration timeout) {
+                // Returns after timeout without running queued tasks
+            }
+        };
+        ReportBuilder reportBuilder = new ReportBuilder("jme", "jme-test-service", 2, MAX_BODY_SIZE,
+                () -> new UUID(0x0190000000007000L, 0x8000000000000000L | reportIds.incrementAndGet()));
+        HttpReactionReporter stuckReporter = new HttpReactionReporter(reportBuilder, sender, accessTokens, metrics,
+                timingOutExecutor, executor, ReporterTestDoubles.NO_JITTER,
+                new HttpReactionReporter.Timing(INTERVAL, ATTEMPT_TIMEOUT, SHUTDOWN_TIMEOUT, PERIOD), "ros");
+
+        stuckReporter.shutdown();
+
+        assertThat(sender.closedAfter).isZero();
+        assertThat(accessTokens.closed).isTrue();
+    }
+
+    @Test
+    void shutdown_slowTokenFetch_senderGetsOnlyRemainingShutdownTimeout() {
+        AccessTokenProvider slowTokens = new AccessTokenProvider() {
+            @Override
+            public String accessToken() {
+                executor.elapse(Duration.ofSeconds(2));
+                return "token-slow";
+            }
+
+            @Override
+            public void invalidate() {
+            }
+        };
+        ReportBuilder reportBuilder = new ReportBuilder("jme", "jme-test-service", 2, MAX_BODY_SIZE,
+                () -> new UUID(0x0190000000007000L, 0x8000000000000000L | reportIds.incrementAndGet()));
+        HttpReactionReporter slowTokenReporter = new HttpReactionReporter(reportBuilder, sender, slowTokens, metrics,
+                executor, executor, ReporterTestDoubles.NO_JITTER,
+                new HttpReactionReporter.Timing(INTERVAL, ATTEMPT_TIMEOUT, SHUTDOWN_TIMEOUT, PERIOD), "ros");
+
+        slowTokenReporter.intervalClosed(interval(count(A, 1)));
+        slowTokenReporter.shutdown();
+
+        assertThat(sender.sent).hasSize(1);
+        assertThat(sender.last().timeout()).isEqualTo(SHUTDOWN_TIMEOUT.minusSeconds(2));
+    }
+
+    @Test
+    void intervalLargerThanAReport_subsequentReportDoesNotStartTooCloseToNextInterval() {
+        reporter = reporter(1200);
+        ReactionCount[] counts = IntStream.range(0, 10)
+                .mapToObj(i -> count(new Reaction(Observation.ofEvent("JmeEvent" + i, "jme-topic-" + i), null), i + 1))
+                .toArray(ReactionCount[]::new);
+        // First report takes almost the whole interval; when it succeeds at 250s, a 60s attempt for report 2 does not fit
+        sender.requestDuration = Duration.ofSeconds(250);
+
+        closeInterval(counts);
+        executor.advance(Duration.ofSeconds(49));
+
+        assertThat(sender.sent).hasSize(1);
+        executor.advance(Duration.ofSeconds(1));
+        closeInterval();
+        assertThat(metrics.count(DiscardReason.SUPERSEDED)).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void intervalClosedAfterShutdown_isIgnored() {
+        reporter.shutdown();
+
+        reporter.intervalClosed(interval(count(A, 1)));
+
+        assertThat(sender.sent).isEmpty();
+    }
+
+    @Test
+    void retryAfterShortened_logsStatusAndLockTimeInOneWarning(CapturedOutput output) {
+        sender.respond(429, "100000");
+
+        closeInterval(count(A, 3));
+
+        assertThat(output)
+                .contains("status 429")
+                .contains("shortened to PT15M")
+                .contains("no report is sent before " + T0.plus(Duration.ofMinutes(15)));
+    }
+
+    @Test
     void deliveryFailedThenConfirmed_theRecoveryIsLogged(CapturedOutput output) {
         sender.respond(500);
         closeInterval(count(A, 3));

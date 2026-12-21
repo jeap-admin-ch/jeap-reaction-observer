@@ -30,13 +30,13 @@ class HttpReportingSettingsTest {
 
     @Test
     void of_theEnvelopeAndTheTarget() {
-        HttpReportingSettings settings = HttpReportingSettings.of(properties, environment, clientRegistrations);
+        HttpReportingSettings settings = HttpReportingSettings.of(properties, environment);
 
         assertThat(settings.component()).isEqualTo("jme-ros-order-service");
         assertThat(settings.system()).isEqualTo("jme");
         assertThat(settings.reportsUri()).hasToString(
                 "https://ros.example.ch/reaction-observer-service/ingestion-api/reaction-reports");
-        assertThat(settings.clientRegistration().getRegistrationId()).isEqualTo("reaction-observer");
+        assertThat(settings.clientRegistrationId()).isEqualTo("reaction-observer");
         assertThat(settings.maxBodySize()).isEqualTo(8 * 1024 * 1024);
         assertThat(settings.attemptTimeout()).isEqualTo(Duration.ofSeconds(60));
         assertThat(settings.connectTimeout()).isEqualTo(Duration.ofSeconds(2));
@@ -47,7 +47,16 @@ class HttpReportingSettingsTest {
     void systemName_configured_isUsed() {
         properties.setSystemName(" ordering ");
 
-        assertThat(HttpReportingSettings.of(properties, environment, clientRegistrations).system()).isEqualTo("ordering");
+        assertThat(HttpReportingSettings.of(properties, environment).system()).isEqualTo("ordering");
+    }
+
+    @Test
+    void componentWithSurroundingWhitespace_isStripped() {
+        HttpReportingSettings settings = HttpReportingSettings.of(properties,
+                new MockEnvironment().withProperty("spring.application.name", " -service "));
+
+        assertThat(settings.component()).isEqualTo("-service");
+        assertThat(settings.system()).isEqualTo("-service");
     }
 
     @Test
@@ -84,7 +93,8 @@ class HttpReportingSettingsTest {
 
     @Test
     void urlNotAbsoluteHttp_failsTheStart() {
-        for (String url : new String[]{"/reaction-observer-service", "ftp://ros.example.ch", "https://ros.example.ch?x=1"}) {
+        for (String url : new String[]{"/reaction-observer-service", "ftp://ros.example.ch",
+                "https://ros.example.ch?x=1", "https://user:secret@ros.example.ch"}) {
             properties.setUrl(URI.create(url));
 
             assertFails(environment, "jeap.reaction.observer.reporting.http.url");
@@ -97,7 +107,7 @@ class HttpReportingSettingsTest {
     void encryptedOrToALoopbackAddress_notInClearText(String url) {
         properties.setUrl(URI.create(url));
 
-        assertThat(HttpReportingSettings.of(properties, environment, clientRegistrations).sendsInClearText()).isFalse();
+        assertThat(HttpReportingSettings.of(properties, environment).sendsInClearText()).isFalse();
     }
 
     @ParameterizedTest
@@ -106,7 +116,7 @@ class HttpReportingSettingsTest {
     void httpToAnotherHost_inClearText(String url) {
         properties.setUrl(URI.create(url));
 
-        assertThat(HttpReportingSettings.of(properties, environment, clientRegistrations).sendsInClearText()).isTrue();
+        assertThat(HttpReportingSettings.of(properties, environment).sendsInClearText()).isTrue();
     }
 
     @Test
@@ -118,16 +128,14 @@ class HttpReportingSettingsTest {
 
     @Test
     void clientRegistrationUnknown_failsTheStart() {
-        properties.setClientRegistrationId("other");
-
-        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment, clientRegistrations))
+        assertThatThrownBy(() -> ClientCredentialsAccessTokenProvider.clientRegistration("other", clientRegistrations))
                 .isInstanceOf(InvalidConfigurationPropertyValueException.class)
                 .hasMessageContaining("spring.security.oauth2.client.registration.other");
     }
 
     @Test
     void noClientRegistrations_failsTheStart() {
-        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment, null))
+        assertThatThrownBy(() -> ClientCredentialsAccessTokenProvider.clientRegistration("reaction-observer", null))
                 .isInstanceOf(InvalidConfigurationPropertyValueException.class)
                 .hasMessageContaining("jeap.reaction.observer.reporting.http.client-registration-id")
                 .hasMessageContaining("jeap-spring-boot-security-client-starter");
@@ -138,7 +146,7 @@ class HttpReportingSettingsTest {
         InMemoryClientRegistrationRepository authorizationCode = new InMemoryClientRegistrationRepository(
                 registration("reaction-observer", AuthorizationGrantType.AUTHORIZATION_CODE));
 
-        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment, authorizationCode))
+        assertThatThrownBy(() -> ClientCredentialsAccessTokenProvider.clientRegistration("reaction-observer", authorizationCode))
                 .isInstanceOf(InvalidConfigurationPropertyValueException.class)
                 .hasMessageContaining("client_credentials");
     }
@@ -151,6 +159,15 @@ class HttpReportingSettingsTest {
     }
 
     @Test
+    void maxBodySizeTooLarge_failsTheStartNamingTheUpperLimit() {
+        properties.setMaxBodySize(DataSize.ofGigabytes(3));
+
+        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment))
+                .isInstanceOf(InvalidConfigurationPropertyValueException.class)
+                .hasMessageContaining("at most " + Integer.MAX_VALUE);
+    }
+
+    @Test
     void timeoutNotPositive_failsTheStart() {
         properties.setAttemptTimeout(Duration.ZERO);
 
@@ -158,7 +175,7 @@ class HttpReportingSettingsTest {
     }
 
     private void assertFails(MockEnvironment environment, String property) {
-        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment, clientRegistrations))
+        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment))
                 .isInstanceOf(InvalidConfigurationPropertyValueException.class)
                 .extracting(e -> ((InvalidConfigurationPropertyValueException) e).getName())
                 .isEqualTo(property);

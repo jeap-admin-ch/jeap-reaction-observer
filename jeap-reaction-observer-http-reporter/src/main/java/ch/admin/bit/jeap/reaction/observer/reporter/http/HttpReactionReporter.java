@@ -145,7 +145,14 @@ final class HttpReactionReporter implements ReactionReporter {
 
     @Override
     public void intervalClosed(ObservedInterval interval) {
-        executor.execute(() -> closed(interval));
+        if (shutdownStarted.get()) {
+            return;
+        }
+        try {
+            executor.execute(() -> closed(interval));
+        } catch (RejectedExecutionException e) {
+            // Shutting down: the interval is not reported any more
+        }
     }
 
     @Override
@@ -153,9 +160,13 @@ final class HttpReactionReporter implements ReactionReporter {
         if (!shutdownStarted.compareAndSet(false, true)) {
             return;
         }
-        Instant deadline = clock.instant().plus(timing.shutdownTimeout());
-        executor.execute(() -> shutDown(deadline));
-        executor.shutdown(timing.shutdownTimeout().plus(SHUTDOWN_MARGIN));
+        try {
+            Instant deadline = clock.instant().plus(timing.shutdownTimeout());
+            executor.execute(() -> sendLastInterval(deadline));
+            executor.shutdown(timing.shutdownTimeout().plus(SHUTDOWN_MARGIN));
+        } finally {
+            closeClients();
+        }
     }
 
     @Override
@@ -293,7 +304,7 @@ final class HttpReactionReporter implements ReactionReporter {
         if (open.reports.isEmpty()) {
             open = null;
         } else {
-            scheduleAttempt(Duration.ZERO, false);
+            scheduleAttempt(Duration.ZERO, true);
         }
     }
 
@@ -332,13 +343,18 @@ final class HttpReactionReporter implements ReactionReporter {
     private void lockSending(ReactionReport report, int status, Duration retryAfter, Instant receivedAt) {
         open.failedAttempts++;
         Duration wait = max(retryAfter, backoff(open.failedAttempts));
-        if (wait.compareTo(MAX_RETRY_AFTER) > 0) {
-            warn("The Retry-After of the Reaction Observer Service ({}) is shortened to {}", retryAfter, MAX_RETRY_AFTER);
+        boolean shortened = wait.compareTo(MAX_RETRY_AFTER) > 0;
+        if (shortened) {
             wait = MAX_RETRY_AFTER;
         }
         sendLockedUntil = receivedAt.plus(wait).plus(randomBetween(Duration.ZERO, MAX_SEND_LOCK_JITTER));
-        deliveryFailed("The Reaction Observer Service asks to wait with the {} (status {}), no report is sent before {}",
-                report, status, sendLockedUntil);
+        if (shortened) {
+            deliveryFailed("The Reaction Observer Service asks to wait with the {} (status {}, Retry-After {} shortened " +
+                    "to {}), no report is sent before {}", report, status, retryAfter, MAX_RETRY_AFTER, sendLockedUntil);
+        } else {
+            deliveryFailed("The Reaction Observer Service asks to wait with the {} (status {}), no report is sent before {}",
+                    report, status, sendLockedUntil);
+        }
         scheduleAttempt(Duration.between(clock.instant(), sendLockedUntil), true);
     }
 
@@ -346,14 +362,6 @@ final class HttpReactionReporter implements ReactionReporter {
      * At shutdown, the interval closed last is sent once, without repetition, within the shutdown timeout; not at
      * all while the sending is locked by a Retry-After.
      */
-    private void shutDown(Instant deadline) {
-        try {
-            sendLastInterval(deadline);
-        } finally {
-            closeClients();
-        }
-    }
-
     private void sendLastInterval(Instant deadline) {
         shutDown = true;
         cancelPendingAttempt();
@@ -367,13 +375,13 @@ final class HttpReactionReporter implements ReactionReporter {
             discardOpen(DiscardReason.SHUTDOWN);
             return;
         }
-        while (!open.reports.isEmpty()) {
+        while (!open.reports.isEmpty() && !Thread.currentThread().isInterrupted()) {
             Duration remaining = Duration.between(clock.instant(), deadline);
             if (remaining.isNegative() || remaining.isZero()) {
                 break;
             }
             ReactionReport report = open.reports.removeFirst();
-            if (!lastAttempt(report, min(remaining, timing.attemptTimeout()))) {
+            if (!lastAttempt(report, deadline)) {
                 metrics.discarded(DiscardReason.SHUTDOWN);
             }
         }
@@ -391,9 +399,16 @@ final class HttpReactionReporter implements ReactionReporter {
     /**
      * @return whether the report is confirmed
      */
-    private boolean lastAttempt(ReactionReport report, Duration timeout) {
+    private boolean lastAttempt(ReactionReport report, Instant deadline) {
         try {
-            ReportSender.Response response = sender.send(report, accessTokens.accessToken(), timeout);
+            String accessToken = accessTokens.accessToken();
+            Duration remaining = Duration.between(clock.instant(), deadline);
+            if (remaining.isNegative() || remaining.isZero()) {
+                log.warn("Sending the last {} to the Reaction Observer Service timed out while fetching an access token", report);
+                metrics.attempt(AttemptResult.FAILED);
+                return false;
+            }
+            ReportSender.Response response = sender.send(report, accessToken, min(remaining, timing.attemptTimeout()));
             if (response.status() == 204) {
                 metrics.attempt(AttemptResult.SUCCESS);
                 return true;
@@ -422,7 +437,7 @@ final class HttpReactionReporter implements ReactionReporter {
         if (open.reports.isEmpty()) {
             open = null;
         } else {
-            scheduleAttempt(Duration.ZERO, false);
+            scheduleAttempt(Duration.ZERO, true);
         }
     }
 

@@ -46,6 +46,7 @@ class StarterWithoutMessagingIT {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final StubServer SERVER = stubServer();
+    private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
     private static final String TRIGGER = "jme-ros-no-messaging GET /api/prices/{}";
 
     @Autowired
@@ -63,6 +64,7 @@ class StarterWithoutMessagingIT {
 
     @AfterAll
     static void stop() {
+        HTTP_CLIENT.close();
         SERVER.close();
     }
 
@@ -109,7 +111,7 @@ class StarterWithoutMessagingIT {
 
     private HttpResponse<String> requestPrice() {
         try {
-            return HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+            return HTTP_CLIENT.send(HttpRequest.newBuilder(
                     URI.create("http://localhost:" + port + "/api/prices/17")).build(), HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
             throw new UncheckedIOException(e);

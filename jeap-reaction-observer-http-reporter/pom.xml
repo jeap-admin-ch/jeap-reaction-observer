@@ -31,9 +31,9 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-autoconfigure</artifactId>
         </dependency>
-        <!-- The client registrations come from the service, e.g. through the jEAP security starters. Optional, because it
-             brings the security auto-configuration of Spring Boot, which would secure a web service without a security
-             configuration of its own that only wants to report by Kafka. -->
+        <!-- The OAuth2 client and its registrations come from the service, e.g. through the jEAP security starters.
+             Both dependencies are optional so that services reporting by Kafka do not get Spring Security or the
+             security auto-configuration of Spring Boot on their classpath. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-security-oauth2-client</artifactId>
@@ -42,6 +42,7 @@
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-client</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework</groupId>

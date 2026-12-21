@@ -54,10 +54,10 @@ observation and the reporter of the transport `http`. The starter is the one art
 without jEAP Messaging: `events` and `messaging` declare `jeap-messaging-infrastructure-kafka` optional, and their
 auto-configurations are guarded with `@ConditionalOnClass(name = ...)` and refer to classes of jEAP Messaging by name
 only (`beforeName`), so that nothing of it is loaded without it. An enforcer rule in the starter bans jEAP Messaging,
-Kafka, Avro, the schema registries and `spring-boot-security` from its compile and runtime dependencies; the
-module `starter-without-messaging-it` starts a service with the starter and without them. The OAuth2 client of
-Spring Boot is optional in `http-reporter` for the same reason: it brings the security auto-configuration of
-Spring Boot, which would secure a web service without a security configuration of its own. The `http` module depends on the `header-starter` module: a trigger is named by its
+Kafka, Avro, the schema registries, `spring-boot-security` and `org.springframework.security:*` from its compile and runtime dependencies; the
+module `starter-without-messaging-it` starts a service with the starter and without them. Both `spring-boot-security-oauth2-client`
+and `spring-security-oauth2-client` are optional in `http-reporter` for the same reason: a service reporting by Kafka does not get
+Spring Security on its classpath, and a service reporting by HTTP brings its own OAuth2 client starter (verified at startup). The `http` module depends on the `header-starter` module: a trigger is named by its
 `OperationNameResolver`, so that trigger and response header never differ - do not build operation names
 anywhere else. The `messaging` module bridges
 jEAP Messaging's `JeapKafkaMessageCallback` to the `core` recorder; the `events` module turns

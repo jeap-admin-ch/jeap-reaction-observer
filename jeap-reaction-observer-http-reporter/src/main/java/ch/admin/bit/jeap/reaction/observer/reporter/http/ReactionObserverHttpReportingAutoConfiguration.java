@@ -14,10 +14,11 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.util.ClassUtils;
 
 import java.time.Clock;
 import java.util.random.RandomGenerator;
@@ -35,19 +36,21 @@ import java.util.random.RandomGenerator;
 @Slf4j
 public class ReactionObserverHttpReportingAutoConfiguration {
 
+    private static final String CLIENT_REGISTRATION_REPOSITORY_CLASS =
+            "org.springframework.security.oauth2.client.registration.ClientRegistrationRepository";
+
     @Bean
     ReactionReporter jeapReactionObserverHttpReporter(HttpReportingProperties properties, Environment environment,
-                                                      ObjectProvider<ClientRegistrationRepository> clientRegistrations,
+                                                      ApplicationContext applicationContext,
                                                       ObjectProvider<HttpReporterMetrics> metrics) {
-        HttpReportingSettings settings = HttpReportingSettings.of(properties, environment, clientRegistrations.getIfAvailable());
+        HttpReportingSettings settings = HttpReportingSettings.of(properties, environment);
+        AccessTokenProvider accessTokens = accessTokenProvider(settings, applicationContext);
         ReactionObserverProperties observerProperties = ReactionObserverProperties.of(environment);
         TimeBasedEpochGenerator reportIds = Generators.timeBasedEpochGenerator();
         ReportBuilder reportBuilder = new ReportBuilder(settings.system(), settings.component(),
                 observerProperties.reactionModel().version(), settings.maxBodySize(), reportIds::generate);
         ReportSender sender = new JdkHttpReportSender(JdkHttpReportSender.httpClient(settings.connectTimeout()),
                 settings.reportsUri());
-        AccessTokenProvider accessTokens = new ClientCredentialsAccessTokenProvider(settings.clientRegistration(),
-                settings.connectTimeout(), settings.attemptTimeout());
         HttpReactionReporter.Timing timing = new HttpReactionReporter.Timing(observerProperties.validReportingInterval(),
                 settings.attemptTimeout(), settings.shutdownTimeout(), observerProperties.validReidentificationPeriod());
         log.info("The Reaction Observer reports the reactions of the component {} of the system {} to {}",
@@ -59,6 +62,18 @@ public class ReactionObserverHttpReportingAutoConfiguration {
         return new HttpReactionReporter(reportBuilder, sender, accessTokens,
                 metrics.getIfAvailable(() -> HttpReporterMetrics.NONE), ReporterExecutor.singleThread(),
                 Clock.systemUTC(), RandomGenerator.getDefault(), timing, settings.reportsUri().toString());
+    }
+
+    /**
+     * spring-security-oauth2-client is optional so that services reporting by Kafka do not get Spring Security on
+     * their classpath. Only once its presence is verified is {@link ClientCredentialsAccessTokenProvider} loaded.
+     */
+    private static AccessTokenProvider accessTokenProvider(HttpReportingSettings settings,
+                                                           ApplicationContext applicationContext) {
+        if (!ClassUtils.isPresent(CLIENT_REGISTRATION_REPOSITORY_CLASS, applicationContext.getClassLoader())) {
+            throw HttpReportingSettings.noOAuth2ClientRegistrations(settings.clientRegistrationId());
+        }
+        return ClientCredentialsAccessTokenProvider.of(settings, applicationContext);
     }
 
     /**

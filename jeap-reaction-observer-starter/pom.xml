@@ -121,6 +121,8 @@
                                         <exclude>software.amazon.glue:*:*:*:runtime</exclude>
                                         <exclude>org.springframework.boot:spring-boot-security:*:*:compile</exclude>
                                         <exclude>org.springframework.boot:spring-boot-security:*:*:runtime</exclude>
+                                        <exclude>org.springframework.security:*:*:*:compile</exclude>
+                                        <exclude>org.springframework.security:*:*:*:runtime</exclude>
                                     </excludes>
                                     <searchTransitive>true</searchTransitive>
                                 </bannedDependencies>

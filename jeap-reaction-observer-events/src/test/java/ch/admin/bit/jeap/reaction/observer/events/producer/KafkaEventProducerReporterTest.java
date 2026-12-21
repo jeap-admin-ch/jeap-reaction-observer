@@ -61,7 +61,9 @@ class KafkaEventProducerReporterTest {
 
     @Test
     void intervalClosed_publishesTheCountsOfTheInterval() {
-        when(kafkaTemplate.send(any(), any(), any())).thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
+        @SuppressWarnings("unchecked")
+        SendResult<AvroMessageKey, AvroMessage> sendResult = mock(SendResult.class);
+        when(kafkaTemplate.send(any(), any(), any())).thenReturn(CompletableFuture.completedFuture(sendResult));
         Reaction reaction = new Reaction(Observation.ofEvent("Event", "topic"), null);
 
         producer.intervalClosed(new ObservedInterval(START, END, Map.of(reaction.id(), new ReactionCount(reaction, 7))));

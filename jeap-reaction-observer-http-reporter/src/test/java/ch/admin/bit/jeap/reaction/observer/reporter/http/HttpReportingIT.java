@@ -8,8 +8,10 @@ import ch.admin.bit.jeap.reaction.observer.spring.ReactionObserverAutoConfigurat
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientAutoConfiguration;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -111,6 +113,24 @@ class HttpReportingIT {
             assertThat(entry.get("reactionId").asString()).isEqualTo(REACTION.id());
             assertThat(entry.has("definition")).isTrue();
         });
+    }
+
+    @Test
+    void withoutOAuth2ClientOnClasspath_theStartFailsNamingTheClientRegistrationSetting() {
+        new ApplicationContextRunner()
+                .withClassLoader(new FilteredClassLoader("org.springframework.security"))
+                .withConfiguration(AutoConfigurations.of(
+                        ReactionObserverHttpReportingAutoConfiguration.class,
+                        ReactionObserverAutoConfiguration.class))
+                .withPropertyValues(
+                        "spring.application.name=jme-ros-order-service",
+                        "jeap.reaction.observer.reporting.transport=http",
+                        "jeap.reaction.observer.reporting.http.url=" + server.baseUrl() + StubServer.CONTEXT_PATH,
+                        "jeap.reaction.observer.reporting.http.client-registration-id=reaction-observer")
+                .run(context -> assertThat(context).hasFailed().getFailure()
+                        .hasRootCauseInstanceOf(InvalidConfigurationPropertyValueException.class)
+                        .hasStackTraceContaining("jeap.reaction.observer.reporting.http.client-registration-id")
+                        .hasStackTraceContaining("jeap-spring-boot-security-client-starter"));
     }
 
     private static Set<String> reactionIds(StubServer.Request request) {
