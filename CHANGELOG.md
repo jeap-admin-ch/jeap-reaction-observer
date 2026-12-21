@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [12.0.0] - 2026-12-18
+## [12.0.0] - 2026-12-21
 ### Added
 - Property `jeap.reaction.observer.reporting.transport` (`kafka` or `http`) chooses the way an instance reports its
   reactions. Not set, it follows the service: `kafka` with jEAP Messaging, else `http`.
@@ -30,10 +30,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on jEAP Messaging (`jeap-messaging-infrastructure-kafka`) themselves to keep reporting by `kafka`.
 
 ### Fixed
-- Bound pending identification times, ignore stalled HTTP response bodies and send the final interval only once.
 - Keep Kafka count events distinct when the clock moves back.
-- Reject invalid HTTP ports and unsupported model versions at startup, and check the provider name against the
-  component of the selected transport.
 
 ## [11.59.0] - 2026-12-19
 

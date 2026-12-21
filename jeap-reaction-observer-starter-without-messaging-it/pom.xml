@@ -18,6 +18,12 @@
     </description>
     <packaging>jar</packaging>
 
+    <properties>
+        <!-- Tests only: neither deployed to the jEAP repository nor published to Maven Central -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <excludeArtifacts>jeap-reaction-observer-starter-without-messaging-it</excludeArtifacts>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>ch.admin.bit.jeap</groupId>
