@@ -92,6 +92,28 @@ class HttpReportingSettingsTest {
     }
 
     @Test
+    void urlMissing_explainsTheTransportTheSettingsAndTheSwitch() {
+        properties.setUrl(null);
+
+        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment))
+                .hasMessageContaining("The URL of the Reaction Observer Service is not set")
+                .hasMessageContaining("jeap.reaction.observer.reporting.transport is not set and the service does " +
+                                      "not use jEAP Messaging")
+                .hasMessageContaining("jeap.reaction.observer.reporting.http.url")
+                .hasMessageContaining("jeap.reaction.observer.reporting.http.client-registration-id")
+                .hasMessageContaining("jeap.reaction.observer.enabled=false");
+    }
+
+    @Test
+    void urlMissing_withTheTransportSet_namesTheSetting() {
+        properties.setUrl(null);
+        environment.setProperty("jeap.reaction.observer.reporting.transport", "http");
+
+        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment))
+                .hasMessageContaining("as jeap.reaction.observer.reporting.transport is http.");
+    }
+
+    @Test
     void urlNotAbsoluteHttp_failsTheStart() {
         for (String url : new String[]{"/reaction-observer-service", "ftp://ros.example.ch",
                 "https://ros.example.ch?x=1", "https://user:secret@ros.example.ch"}) {
@@ -154,6 +176,16 @@ class HttpReportingSettingsTest {
         properties.setClientRegistrationId(null);
 
         assertFails(environment, "jeap.reaction.observer.reporting.http.client-registration-id");
+    }
+
+    @Test
+    void clientRegistrationIdMissing_explainsTheSettingsAndTheSwitch() {
+        properties.setClientRegistrationId(null);
+
+        assertThatThrownBy(() -> HttpReportingSettings.of(properties, environment))
+                .hasMessageContaining("The OAuth2 client registration the reports are authenticated with is not set")
+                .hasMessageContaining("jeap.reaction.observer.reporting.http.url")
+                .hasMessageContaining("jeap.reaction.observer.enabled=false");
     }
 
     @Test

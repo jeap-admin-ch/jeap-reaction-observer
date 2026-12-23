@@ -68,8 +68,9 @@ record HttpReportingSettings(String system, String component, URI reportsUri, St
         }
         String system = systemName(properties.getSystemName(), component);
         checkName(property("system-name"), system);
-        return new HttpReportingSettings(system, component, reportsUri(properties.getUrl()),
-                clientRegistrationId(properties.getClientRegistrationId()),
+        String missingSettingHint = missingSettingHint(environment);
+        return new HttpReportingSettings(system, component, reportsUri(properties.getUrl(), missingSettingHint),
+                clientRegistrationId(properties.getClientRegistrationId(), missingSettingHint),
                 maxBodySize(properties), positive("attempt-timeout", properties.getAttemptTimeout()),
                 positive("connect-timeout", properties.getConnectTimeout()),
                 positive("shutdown-timeout", properties.getShutdownTimeout()));
@@ -93,10 +94,26 @@ record HttpReportingSettings(String system, String component, URI reportsUri, St
         }
     }
 
-    private static URI reportsUri(URI url) {
+    /**
+     * The explanation of a missing required setting: why the instance reports by http - often not chosen, but
+     * followed from a service without jEAP Messaging - which settings it needs, and how to switch the observer off
+     * where no Reaction Observer Service is reported to, as in tests and local runs.
+     */
+    static String missingSettingHint(Environment environment) {
+        String transport = ReactionObserverProperties.of(environment).configuredReportingTransport().isPresent()
+                ? ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY + " is http"
+                : ReactionObserverProperties.REPORTING_TRANSPORT_PROPERTY + " is not set and the service does not " +
+                  "use jEAP Messaging";
+        return "The reactions are reported by http, as " + transport + ". Set both " + property("url") + " and " +
+               property("client-registration-id") + " where the service reports to a Reaction Observer Service, " +
+               "or switch the observer off where it does not, e.g. in tests and local runs, with " +
+               "jeap.reaction.observer.enabled=false";
+    }
+
+    private static URI reportsUri(URI url, String missingSettingHint) {
         if (url == null) {
             throw new InvalidConfigurationPropertyValueException(property("url"), null,
-                    "The URL of the Reaction Observer Service is required with the transport http");
+                    "The URL of the Reaction Observer Service is not set. " + missingSettingHint);
         }
         String scheme = url.getScheme();
         if (url.getPort() == 0 || url.getPort() > 65535) {
@@ -133,10 +150,11 @@ record HttpReportingSettings(String system, String component, URI reportsUri, St
         }
     }
 
-    private static String clientRegistrationId(String id) {
+    private static String clientRegistrationId(String id, String missingSettingHint) {
         if (id == null || id.isBlank()) {
             throw new InvalidConfigurationPropertyValueException(property("client-registration-id"), id,
-                    "The OAuth2 client registration the reports are authenticated with is required with the transport http");
+                    "The OAuth2 client registration the reports are authenticated with is not set. " +
+                    missingSettingHint);
         }
         return id;
     }
