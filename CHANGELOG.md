@@ -8,8 +8,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [12.2.0] - 2026-12-22
 
 ### Changed
-
 - Update parent from 15.4.1 to 15.5.0
+- update jeap-spring-boot-starters from 25.52.0 to 25.53.1
+- No changes. Republished to fix a missing artifact in the previous release.
 
 ## [12.1.0] - 2026-12-21
 
