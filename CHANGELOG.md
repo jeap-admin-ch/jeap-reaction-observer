@@ -13,6 +13,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - No changes. Republished to fix a missing artifact in the previous release.
 - Clearer failure of the start when the URL or the client registration of the transport http is missing: it names why
   the transport is http, both settings, and `jeap.reaction.observer.enabled=false` for tests and local runs.
+- update jeap-messaging from 19.57.0 to 19.58.0
+- update jeap-spring-boot-roles-anywhere-starter from 3.88.0 to 3.89.0
+- update jeap-crypto from 11.52.0 to 11.53.1
 
 ## [12.1.0] - 2026-12-21
 
